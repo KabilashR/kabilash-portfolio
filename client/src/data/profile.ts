@@ -265,18 +265,6 @@ export const profile = {
       demo: null, // TODO
     },
     {
-      id: "rvs",
-      name: "RVS Online Examination System",
-      tagline: "Online examination platform",
-      description: "Development and implementation of an online examination system.",
-      role: "Developer",
-      highlights: ["Examination system development and implementation"],
-      stack: [], // TODO: add technologies used
-      screenshot: null,
-      github: null,
-      demo: null,
-    },
-    {
       id: "more-1",
       name: "Full Stack Project",
       tagline: "Additional work, details to be added",
@@ -340,8 +328,8 @@ export const timeline = [
   {
     id: "projects",
     when: "Projects",
-    title: "ExamSphere & RVS Online Examination System",
-    text: "Built online examination systems, including an AI examination system with Python, Flask and SQLite.",
+    title: "ExamSphere",
+    text: "Built an AI online examination system with Python, Flask and SQLite.",
   },
   {
     id: "gyanmatrix",

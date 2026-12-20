@@ -12,6 +12,8 @@ import { PortraitCard } from "./PortraitCard";
 
 gsap.registerPlugin(ScrollTrigger);
 
+import { useStage } from "../../lib/useStage";
+
 const DeskScene = lazy(() => import("../three/DeskScene"));
 
 export function Hero() {
@@ -19,7 +21,7 @@ export function Hero() {
   const section = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const scrollProgress = useRef(0);
-  const [inView, setInView] = useState(true);
+  const [inView, setInView] = useState(false);
   const gpu = useMemo(() => detectGpu(), []);
   // Without GPU acceleration, render one static frame instead of animating.
   const staticScene = reduce || gpu.software;
@@ -35,6 +37,9 @@ export function Hero() {
     () => (portrait3D ? { src: profile.photo.webp.large, track: cardRef, caption: captionRef, pointer } : null),
     [portrait3D],
   );
+  // The hero sits below the opening cinematic section: create its WebGL scene when the visitor
+  // approaches (or, on desktop, once the page is idle) instead of competing with the first screen.
+  const stage = useStage(section, { ahead: "150% 0px", idleMountAfter: gpu.lowPower ? 0 : 2500 });
   const onDeskReady = useCallback(() => setDeskReady(true), []);
   const onDeskError = useCallback(() => setDeskFailed(true), []);
   const onPortraitError = useCallback(() => setPortraitFailed(true), []);
@@ -91,7 +96,7 @@ export function Hero() {
         className="absolute inset-0 -z-10"
         style={{ opacity: deskReady && !deskFailed ? 1 : 0, transition: "opacity 700ms ease" }}
       >
-        {gpu.webgl && !deskFailed ? (
+        {gpu.webgl && !deskFailed && stage.mount ? (
           <ErrorBoundary fallback={null} onError={onDeskError}>
             <Suspense fallback={null}>
               <DeskScene

@@ -72,10 +72,8 @@ deploy/nginx.conf     Load balancer config for the Compose stack
 Everything lives in **`client/src/data/profile.ts`**: the website, the printable resume and the downloadable resume PDF all render from it.
 
 Placeholders are marked `TODO` and appear on the site as clearly labelled "to be added" items. They are left out of the resume PDF:
-- **Education**: degree, institution, years
 - **GitHub** profile URL
 - **Project links and screenshots**: put images in `client/public/projects/` and set `screenshot: "/projects/name.png"`
-- **RVS Online Examination System**: technology stack
 - **Full Stack Project** card: replace or add entries
 
 **Profile photo:** replace `client/public/profile/kabilash-original.jpg`, then run `npm run optimize:photo -w client`. The script only resizes and re-encodes the image; it never retouches it.

@@ -16,8 +16,8 @@ export default function HomePage() {
   }, []);
   return (
     <>
-      <Hero />
       <Cinematic />
+      <Hero />
       <div className="relative">
         <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_40%_at_50%_0%,rgba(61,139,255,0.06),transparent)]" />
         <About />

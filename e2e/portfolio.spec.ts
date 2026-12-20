@@ -63,7 +63,7 @@ test.describe("Portfolio", () => {
 
   test("sections follow the requested order", async ({ page }) => {
     await page.goto("/");
-    const order = ["home", "digital-world", "about", "education", "skills", "experience", "projects", "connect", "contact"];
+    const order = ["digital-world", "home", "about", "education", "skills", "experience", "disciplines", "projects", "certifications", "timeline", "resume", "analyzer", "connect", "contact"];
     await expect(page.locator("#contact")).toHaveCount(1); // the home sections render after their lazy chunk
     const tops = await page.evaluate(
       (ids) => ids.map((id) => document.getElementById(id)!.getBoundingClientRect().top + window.scrollY),
@@ -72,7 +72,9 @@ test.describe("Portfolio", () => {
     for (let i = 1; i < tops.length; i++) expect(tops[i], `${order[i]} after ${order[i - 1]}`).toBeGreaterThan(tops[i - 1]!);
     // Let's connect sits immediately before Contact.
     expect(await page.locator("#connect").evaluate((el) => el.nextElementSibling?.id)).toBe("contact");
-    expect(await page.locator("#digital-world").evaluate((el) => el.previousElementSibling?.id)).toBe("home");
+    // Beyond the Code opens the page; the hero follows it directly.
+    expect(await page.locator("#digital-world").evaluate((el) => el.previousElementSibling)).toBeNull();
+    expect(await page.locator("#home").evaluate((el) => el.previousElementSibling?.id)).toBe("digital-world");
     expect(await page.locator("footer").evaluate((el) => el.compareDocumentPosition(document.getElementById("contact")!) & Node.DOCUMENT_POSITION_PRECEDING)).toBeTruthy();
   });
 
@@ -117,6 +119,31 @@ test.describe("Portfolio", () => {
     await expect.poll(() => canvas.evaluate((c) => getComputedStyle(c).opacity), { timeout: 40_000 }).toBe("1");
     const first = await signature();
     await expect.poll(signature, { timeout: 15_000 }).not.toBe(first);
+
+    // Leave and come back, twice: playback pauses off screen and resumes on every return.
+    for (let round = 0; round < 2; round++) {
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      await page.waitForTimeout(400);
+      const away = await signature();
+      await page.waitForTimeout(600);
+      expect(await signature()).toBe(away); // paused: nothing drawn while out of view
+      await stage.scrollIntoViewIfNeeded();
+      await expect.poll(signature, { timeout: 10_000 }).not.toBe(away);
+    }
+
+    // A hidden tab stops drawing; becoming visible again resumes playback.
+    const setHidden = (hidden: boolean) =>
+      page.evaluate((h) => {
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, hidden);
+    await setHidden(true);
+    await page.waitForTimeout(300);
+    const hiddenFrame = await signature();
+    await page.waitForTimeout(800);
+    expect(await signature()).toBe(hiddenFrame);
+    await setHidden(false);
+    await expect.poll(signature, { timeout: 10_000 }).not.toBe(hiddenFrame);
   });
 
   test("shows only real profile facts", async ({ page }) => {

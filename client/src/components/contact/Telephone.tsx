@@ -2,7 +2,7 @@ import { useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { profile } from "../../data/profile";
 import { detectGpu } from "../../lib/gpu";
-import { LoopPlayer, type LoopManifest } from "../../lib/loopPlayer";
+import { getFrameStore, LoopPlayer, type LoopManifest } from "../../lib/loopPlayer";
 import { cx, Icon, Reveal } from "../ui/primitives";
 
 /** The original telephone loop: every frame, in order, at 20 fps (see scripts/build-media.mjs). */
@@ -58,8 +58,9 @@ function loadManifest() {
 
 /**
  * The large animation on a canvas. Frames download the first time the stage comes into view (960 px on
- * wider screens, 640 px on phones); playback pauses whenever the stage leaves the viewport. Until the
- * first frame is drawn (and with reduced motion, or if loading fails) the still poster shows instead.
+ * wider screens, 640 px on phones) and stay cached for the session; playback starts with the first
+ * frame, pauses whenever the stage leaves the viewport or the tab is hidden, and resumes where it left
+ * off. Until a frame is drawn (and with reduced motion) the still poster shows instead.
  */
 function TelephoneCanvas({ playing, className }: { playing: boolean; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -67,34 +68,41 @@ function TelephoneCanvas({ playing, className }: { playing: boolean; className?:
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  // One effect owns the whole lifecycle while the stage is in view: create the player on first use,
+  // play, follow tab visibility, and pause on exit. Every entry into the viewport re-runs it, so the
+  // animation always resumes; a failed manifest request is retried on the next entry instead of
+  // leaving the stage on its poster for good. StrictMode's extra mount/unmount is harmless: cleanup
+  // only pauses, and the player is created once per mounted canvas.
   useEffect(() => {
     const cvs = canvas.current;
-    if (!playing || failed || player.current || !cvs) return;
+    if (!playing || !cvs) return;
     let cancelled = false;
+    const onVisibility = () => {
+      if (document.hidden) player.current?.pause();
+      else if (!cancelled) player.current?.play();
+    };
     loadManifest()
       .then((m) => {
-        if (cancelled || player.current) return;
-        const tier = window.innerWidth >= 768 && !detectGpu().software ? "lg" : "sm";
-        const p = new LoopPlayer(cvs, m, FRAMES, tier, () => setReady(true));
-        player.current = p;
-        p.load().catch((err: unknown) => {
-          if ((err as Error).name !== "AbortError") setFailed(true);
-        });
-        p.play();
+        if (cancelled) return;
+        if (!player.current) {
+          const tier = window.innerWidth >= 768 && !detectGpu().software ? "lg" : "sm";
+          player.current = new LoopPlayer(cvs, getFrameStore(m, FRAMES, tier), () => setReady(true));
+        }
+        setFailed(false);
+        if (!document.hidden) player.current.play();
+        document.addEventListener("visibilitychange", onVisibility);
       })
-      .catch(() => setFailed(true));
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", onVisibility);
+      player.current?.pause();
     };
-  }, [playing, failed]);
-
-  useEffect(() => {
-    const p = player.current;
-    if (!p) return;
-    if (playing) p.play();
-    else p.pause();
   }, [playing]);
 
+  // Free decoded frames when the stage unmounts (the downloaded frames stay cached for the session).
   useEffect(
     () => () => {
       player.current?.dispose();

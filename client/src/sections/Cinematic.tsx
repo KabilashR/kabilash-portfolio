@@ -14,7 +14,7 @@ const TITLE = "BEYOND THE CODE";
 const SUBTITLE = "ENTER MY DIGITAL WORLD";
 const TAGLINE = "Where Creativity Meets Technology";
 /** Shown before the canvas has a frame, and as the still for reduced motion. */
-const POSTER = { first: `${BASE}/sm/f001.webp`, still: `${BASE}/lg/f180.webp` };
+const POSTER = { first: `${BASE}/sm/f001.webp`, firstLg: `${BASE}/lg/f001.webp`, still: `${BASE}/lg/f180.webp` };
 
 let manifestPromise: Promise<SequenceManifest> | null = null;
 function loadManifest() {
@@ -196,10 +196,14 @@ export function Cinematic() {
         <div className="absolute inset-0 [@media(max-aspect-ratio:1/1)]:inset-x-0 [@media(max-aspect-ratio:1/1)]:top-[34%] [@media(max-aspect-ratio:1/1)]:bottom-auto [@media(max-aspect-ratio:1/1)]:aspect-[5/4] [@media(max-aspect-ratio:1/1)]:[mask-image:linear-gradient(to_bottom,transparent,#000_14%,#000_86%,transparent)]">
           <img
             src={reduce ? POSTER.still : POSTER.first}
+            srcSet={reduce ? undefined : `${POSTER.first} 854w, ${POSTER.firstLg} 1280w`}
+            sizes="100vw"
             alt=""
             aria-hidden
             decoding="async"
-            loading="lazy"
+            // The opening image of the page: fetched first, never lazily.
+            loading="eager"
+            fetchPriority="high"
             className="absolute inset-0 h-full w-full object-cover transition-opacity duration-300"
             style={{ opacity: hasFrame ? 0 : 1 }}
           />
