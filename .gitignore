@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+test-results/
+playwright-report/
+*.log
+.DS_Store
+
+# Raw source frames (optimised copies in client/public/cinematic-frames and telephone-animation are committed)
+client/public/Futuristic_software_developer_wo_18699eac_1080p-jpg-frames/
+client/public/tele/
