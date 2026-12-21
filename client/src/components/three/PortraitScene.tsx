@@ -1,7 +1,7 @@
 import { useFrame, useLoader, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type MutableRefObject, type RefObject } from "react";
 import * as THREE from "three";
-import { getRoomEnvironment } from "./shared/env";
+import { useRoomEnvironment } from "./shared/env";
 import { useLayoutSize, useRegion } from "./shared/regions";
 
 /**
@@ -163,7 +163,7 @@ export function PortraitModel({ src, anchor, caption, pointer, lowPower, animate
     coverCrop(photo, photoW, photoH);
   }, [photo, gl, photoW, photoH]);
 
-  const env = useMemo(() => getRoomEnvironment(gl), [gl]);
+  const env = useRoomEnvironment(gl);
 
   const radius = 32 / cardPxW; // rounded-[2rem] frame
   const photoRadius = 24 / cardPxW; // rounded-[1.5rem] photo

@@ -3,6 +3,7 @@ import { useReducedMotion } from "framer-motion";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useEffect, useRef, useState } from "react";
+import { setBackgroundCovered } from "../lib/backgroundOcclusion";
 import { chooseQuality, FrameSequence, type SequenceManifest } from "../lib/frameSequence";
 import { detectGpu } from "../lib/gpu";
 import { afterIdle } from "../lib/useStage";
@@ -39,7 +40,7 @@ function drawCover(ctx: CanvasRenderingContext2D, img: ImageBitmap, w: number, h
 /**
  * "Enter my digital world": a scroll-scrubbed cinematic image sequence on a 2D canvas.
  * Scrolling down plays the frames forward, scrolling up plays them backward (the playhead *is* the scroll
- * position). Frames load progressively once the section approaches; drawing happens only when the shown
+ * position). Frames load progressively (a few coarse-to-fine packs) once the section approaches; drawing happens only when the shown
  * frame changes, so an idle or off-screen section costs nothing.
  */
 export function Cinematic() {
@@ -135,7 +136,9 @@ export function Cinematic() {
       .then((m) => {
         if (disposed) return;
         const { tier, step } = chooseQuality(window.innerWidth, window.devicePixelRatio || 1, detectGpu().software);
-        const s = new FrameSequence(m, BASE, tier, step, request, tier === "lg" ? 6 : 4);
+        // A few large packs in parallel: enough to fill the connection, few enough that the first
+        // (whole-range) pack is not starved of bandwidth.
+        const s = new FrameSequence(m, BASE, tier, step, request, tier === "lg" ? 3 : 2);
         seq.current = s;
         s.setFocus(playhead.current.frame * (s.length - 1));
         s.start();
@@ -161,6 +164,17 @@ export function Cinematic() {
       if (reduce) return;
       const trigger = { trigger: section.current, start: "top top", end: "bottom bottom" } as const;
 
+      // While the pinned stage fills the viewport, the site-wide 3D background behind it is invisible:
+      // tell it to stop rendering until the stage scrolls away.
+      const cover = (self: ScrollTrigger) => setBackgroundCovered(window.scrollY < self.end - 1);
+      ScrollTrigger.create({
+        ...trigger,
+        onRefresh: cover,
+        onUpdate: cover,
+        onLeave: () => setBackgroundCovered(false),
+        onEnterBack: () => setBackgroundCovered(true),
+      });
+
       // Light smoothing (0.35 s) turns wheel steps into a continuous camera move; reverses exactly on scroll up.
       gsap.to(playhead.current, { frame: 1, ease: "none", scrollTrigger: { ...trigger, scrub: 0.35 }, onUpdate: () => repaint.current() });
 
@@ -177,6 +191,8 @@ export function Cinematic() {
         .fromTo(glowBlue.current, { xPercent: -10, opacity: 0.55 }, { xPercent: 12, opacity: 0.9, duration: 1 }, 0)
         .fromTo(glowGold.current, { xPercent: 10, opacity: 0.35 }, { xPercent: -10, opacity: 0.75, duration: 1 }, 0)
         .fromTo(rail.current, { scaleX: 0 }, { scaleX: 1, duration: 1 }, 0);
+
+      return () => setBackgroundCovered(false);
     },
     { scope: section, dependencies: [reduce] },
   );

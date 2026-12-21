@@ -1,6 +1,7 @@
 import { useReducedMotion } from "framer-motion";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { detectGpu } from "../../lib/gpu";
+import { afterIdle } from "../../lib/useStage";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
 
 const BackgroundScene = lazy(() => import("../three/BackgroundScene"));
@@ -21,18 +22,8 @@ export function BackgroundStage() {
 
   useEffect(() => {
     if (!canUse3D) return;
-    let id = 0;
-    let timer = 0;
-    const start = () => setMount3D(true);
-    // Wait for the first paint and the hero's own start-up, then use an idle slot.
-    timer = window.setTimeout(() => {
-      if ("requestIdleCallback" in window) id = window.requestIdleCallback(start, { timeout: 2500 });
-      else start();
-    }, 1200);
-    return () => {
-      window.clearTimeout(timer);
-      if (id && "cancelIdleCallback" in window) window.cancelIdleCallback(id);
-    };
+    // Wait for the first paint, then an idle slot while the page is not being scrolled.
+    return afterIdle(() => setMount3D(true), 1200);
   }, [canUse3D]);
 
   const onReady = useCallback(() => setReady(true), []);

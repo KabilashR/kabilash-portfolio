@@ -1,12 +1,12 @@
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
-import { RoundedBox } from "@react-three/drei";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import { getGlobalPointer, useGlobalPointerSubscription } from "../../lib/pointer";
 import { TECH_LOGOS, type TechLogo } from "../skills/techLogos";
 import { API_SCRIPT } from "./codeTexture";
-import { getRoomEnvironment } from "./shared/env";
-import { buildLogoModel } from "./shared/logoModels";
+import { configureRenderer, loadRoomEnvironment, useRoomEnvironment } from "./shared/env";
+import { RoundedBox } from "./shared/geometry";
+import { buildLogoModel, loadLogoModels } from "./shared/logoModels";
 import { Warmup } from "./shared/regions";
 import { Desk, Keyboard, METAL, Monitor, Mouse } from "./shared/workstation";
 
@@ -258,7 +258,7 @@ function Rig({ track, progress, animate }: { track: RefObject<HTMLElement | null
 function SceneEnv() {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
-  const env = useMemo(() => getRoomEnvironment(gl), [gl]);
+  const env = useRoomEnvironment(gl);
   if (scene.environment !== env) {
     scene.environment = env;
     scene.environmentIntensity = 0.5;
@@ -269,12 +269,17 @@ function SceneEnv() {
 function Workspace({ track, photo, reducedMotion, lowPower }: Omit<AboutWorkspaceProps, "active" | "onReady">) {
   const animate = !reducedMotion;
   const gl = useThree((s) => s.gl);
-  const env = useMemo(() => getRoomEnvironment(gl), [gl]);
   const progress = useRef(0);
   const logos = useMemo(() => {
     const names = lowPower ? LOGO_NAMES.slice(0, 4) : LOGO_NAMES;
     return names.map((n) => TECH_LOGOS.find((l) => l.name === n)).filter((l): l is TechLogo => Boolean(l?.svg));
   }, [lowPower]);
+  // Environment and logo extrusion are prepared off the critical path (both started before either is
+  // awaited); the scene suspends until they are ready instead of blocking the main thread on mount.
+  const envReady = loadRoomEnvironment(gl);
+  const modelsReady = loadLogoModels(logos);
+  const env = use(envReady);
+  use(modelsReady);
 
   return (
     <>
@@ -330,6 +335,7 @@ export default function AboutWorkspace({ track, photo, active, reducedMotion, lo
       camera={{ position: [-2.6, 2.5, 6], fov: 32, near: 0.1, far: 40 }}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance", stencil: false }}
       onCreated={({ gl }) => {
+        configureRenderer(gl);
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = 1.2;
       }}
@@ -338,7 +344,7 @@ export default function AboutWorkspace({ track, photo, active, reducedMotion, lo
     >
       <Suspense fallback={null}>
         <Workspace track={track} photo={photo} reducedMotion={reducedMotion} lowPower={lowPower} />
-        <Warmup onReady={onCompiled} />
+        <Warmup onReady={onCompiled} dryFrame />
       </Suspense>
       {compiled && <FirstFrame onReady={onReady} />}
     </Canvas>

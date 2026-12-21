@@ -1,11 +1,11 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import { getGlobalPointer, useGlobalPointerSubscription } from "../../lib/pointer";
 import { TECH_LOGOS, type TechLogo } from "../skills/techLogos";
 import { BUILD_SCRIPT } from "./codeTexture";
-import { getRoomEnvironment } from "./shared/env";
-import { buildLogoModel } from "./shared/logoModels";
+import { configureRenderer, loadRoomEnvironment } from "./shared/env";
+import { buildLogoModel, loadLogoModels } from "./shared/logoModels";
 import { Warmup } from "./shared/regions";
 import { Monitor } from "./shared/workstation";
 
@@ -152,15 +152,20 @@ function SceneContent({ track, reducedMotion, lowPower }: Omit<EndSceneProps, "a
   const animate = !reducedMotion;
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
-  const env = useMemo(() => getRoomEnvironment(gl), [gl]);
-  if (scene.environment !== env) {
-    scene.environment = env;
-    scene.environmentIntensity = 0.5;
-  }
   const logos = useMemo(() => {
     const names = lowPower ? ORBIT.slice(0, 5) : ORBIT;
     return names.map((n) => TECH_LOGOS.find((l) => l.name === n)).filter((l): l is TechLogo => Boolean(l?.svg));
   }, [lowPower]);
+  // Environment and logo extrusion are prepared off the critical path (both started before either is
+  // awaited); the scene suspends until they are ready instead of blocking the main thread on mount.
+  const envReady = loadRoomEnvironment(gl);
+  const modelsReady = loadLogoModels(logos);
+  const env = use(envReady);
+  use(modelsReady);
+  if (scene.environment !== env) {
+    scene.environment = env;
+    scene.environmentIntensity = 0.5;
+  }
   const monitor = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
     if (monitor.current && animate) monitor.current.position.y = 0.35 + Math.sin(clock.elapsedTime * 0.8) * 0.06;
@@ -206,14 +211,17 @@ export default function EndScene({ track, active, reducedMotion, lowPower, onRea
       camera={{ position: [0, 2.6, 8.4], fov: 38, near: 0.1, far: 40 }}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance", stencil: false }}
       onCreated={({ gl }) => {
+        configureRenderer(gl);
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = 1.2;
       }}
       style={{ pointerEvents: "none" }}
       aria-hidden="true"
     >
-      <SceneContent track={track} reducedMotion={reducedMotion} lowPower={lowPower} />
-      <Warmup onReady={onCompiled} />
+      <Suspense fallback={null}>
+        <SceneContent track={track} reducedMotion={reducedMotion} lowPower={lowPower} />
+        <Warmup onReady={onCompiled} dryFrame />
+      </Suspense>
       {compiled && <FirstFrame onReady={onReady} />}
     </Canvas>
   );

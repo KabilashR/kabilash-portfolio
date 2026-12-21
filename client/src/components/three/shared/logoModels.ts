@@ -1,3 +1,4 @@
+import { use } from "react";
 import * as THREE from "three";
 import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
 import type { TechLogo } from "../../skills/techLogos";
@@ -80,13 +81,38 @@ export const isLogoModelReady = (logo: TechLogo) => !logo.svg || modelCache.has(
 type IdleCb = (deadline: { timeRemaining: () => number; didTimeout: boolean }) => void;
 const requestIdle: (cb: IdleCb) => number =
   typeof window !== "undefined" && "requestIdleCallback" in window
-    ? (cb) => window.requestIdleCallback(cb, { timeout: 1200 })
+    ? (cb) => window.requestIdleCallback(cb, { timeout: 300 })
     : (cb) => window.setTimeout(() => cb({ timeRemaining: () => 8, didTimeout: true }), 16);
 const cancelIdle: (id: number) => void =
   typeof window !== "undefined" && "cancelIdleCallback" in window ? (id) => window.cancelIdleCallback(id) : (id) => window.clearTimeout(id);
 
+const pending = new Map<string, Promise<void>>();
+
 /**
- * Builds models in browser idle time, a few at a time, so extrusion never blocks scrolling.
+ * Builds the given models in idle time (see prebuildLogoModels); one shared promise per logo set, so
+ * every scene asking for the same marks waits on the same work.
+ */
+export function loadLogoModels(logos: readonly TechLogo[]): Promise<void> {
+  const key = logos.map((l) => l.name).join("|");
+  let p = pending.get(key);
+  if (!p) {
+    p = prebuildLogoModels(logos);
+    pending.set(key, p);
+  }
+  return p;
+}
+
+/**
+ * Suspends (inside a <Suspense> in the canvas) until every model is built. Scenes call this before
+ * rendering marks, so extrusion never runs synchronously inside a scene mount (profiling measured 1.8 s
+ * for the logo wall on a throttled phone when it did).
+ */
+export function useLogoModels(logos: readonly TechLogo[]) {
+  use(loadLogoModels(logos));
+}
+
+/**
+ * Builds models in browser idle time, one or a few per task, so extrusion never blocks scrolling.
  * Resolves when every model is ready. Returns a cancel function via the `signal`.
  */
 export function prebuildLogoModels(logos: readonly TechLogo[], signal?: AbortSignal): Promise<void> {

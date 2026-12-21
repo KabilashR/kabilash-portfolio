@@ -1,12 +1,22 @@
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MongoMemoryServer } from "mongodb-memory-server";
-import { createApp } from "../src/app";
+import { createApp, mediaCacheControl } from "../src/app";
 import { connectMongo, disconnectMongo } from "../src/db/mongo";
 import { createRateLimiters } from "../src/middleware/rateLimit";
 import { ContactMessageModel } from "../src/models/ContactMessage";
 
 const MESSAGE = { name: "Recruiter", email: "r@example.com", subject: "Opportunity", message: "We would like to talk." };
+
+describe("media cache policy", () => {
+  it("serves hashed frame packs as immutable, manifests revalidated, posters for a week", () => {
+    expect(mediaCacheControl("/x/cinematic-frames/lg/p03-33d57b2383.bin")).toBe("public, max-age=31536000, immutable");
+    expect(mediaCacheControl("/x/cinematic-frames/manifest.json")).toBe("no-cache");
+    expect(mediaCacheControl("/x/cinematic-frames/lg/f001.webp")).toBe("public, max-age=604800, stale-while-revalidate=86400");
+    // An unhashed .bin is not treated as immutable.
+    expect(mediaCacheControl("/x/telephone-animation/frames/lg/p03.bin")).toBe("public, max-age=604800, stale-while-revalidate=86400");
+  });
+});
 
 describe("API without persistence", () => {
   const app = createApp({ limiters: createRateLimiters() });

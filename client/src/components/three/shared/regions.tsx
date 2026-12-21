@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from "react";
 import * as THREE from "three";
+import { compileByDryRun, compileShadowCasters } from "./env";
 
 /**
  * Multi-viewport rendering inside ONE WebGL context.
@@ -185,8 +186,24 @@ export function useLayoutSize(ref: RefObject<HTMLElement | null>) {
  * BEFORE the first frame, so the page never freezes on a synchronous shader compile.
  * Place it last inside the Suspense boundary that holds the scene content.
  */
-export function Warmup({ onReady, offscreenVariants = false }: { onReady: () => void; offscreenVariants?: boolean }) {
+export function Warmup({
+  onReady,
+  offscreenVariants = false,
+  dryFrame = false,
+}: {
+  onReady: () => void;
+  offscreenVariants?: boolean;
+  /**
+   * Also compile what only the frame loop renders (reflection blur passes, contact-shadow passes, region
+   * draws...): one hidden frame runs with every gl.render() turned into a background compile. Those
+   * passes' materials are private to their libraries, so they are reached by running them. Components
+   * that count their frames (ContactShadows frames={1}) must bake again after warm-up: drei's resets its
+   * count whenever it re-renders, which it does when the parent marks warm-up complete.
+   */
+  dryFrame?: boolean;
+}) {
   const gl = useThree((s) => s.gl);
+  const get = useThree((s) => s.get);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
   const regions = useContext(RegionsContext);
@@ -194,6 +211,9 @@ export function Warmup({ onReady, offscreenVariants = false }: { onReady: () => 
     let cancelled = false;
     const jobs: Array<Promise<unknown>> = [gl.compileAsync(scene, camera)];
     regions?.forEach((r) => jobs.push(gl.compileAsync(r.scene, r.camera)));
+    // Shadow-map depth shaders (the shadow pass is private to three.js; see compileShadowCasters).
+    const shadows = compileShadowCasters(gl, scene, camera);
+    jobs.push(shadows.ready);
     let target: THREE.WebGLRenderTarget | null = null;
     if (offscreenVariants) {
       // Reflections render the scene into a render target, where three.js picks a different shader
@@ -207,6 +227,7 @@ export function Warmup({ onReady, offscreenVariants = false }: { onReady: () => 
       gl.setRenderTarget(prev);
     }
     Promise.all(jobs)
+      .then(() => (dryFrame && !cancelled ? compileByDryRun(gl, () => get().advance(performance.now(), true)) : undefined))
       .catch(() => undefined) // a failed pre-compile just means compiling on first use
       .then(() => {
         target?.dispose();
@@ -214,6 +235,7 @@ export function Warmup({ onReady, offscreenVariants = false }: { onReady: () => 
       });
     return () => {
       cancelled = true;
+      shadows.dispose();
     };
     // Run once, when the scene content has mounted.
     // eslint-disable-next-line react-hooks/exhaustive-deps

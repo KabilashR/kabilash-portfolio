@@ -191,6 +191,46 @@ test.describe("Portfolio", () => {
     await expect(link).toHaveAttribute("rel", /noopener/);
   });
 
+  test("Digri.ai is shown as a company project with QA contributions, and every project is kept", async ({ page }) => {
+    await page.goto("/#projects");
+    const projects = page.locator("#projects");
+    for (const name of ["AI Resume Analyzer", "Digri.ai", "ExamSphere", "Full Stack Project"]) {
+      await expect(projects.getByRole("heading", { name, exact: true })).toHaveCount(1);
+    }
+    const card = page.locator("article[aria-labelledby='proj-digri']");
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.getByText("Company Project", { exact: true })).toBeVisible();
+    await expect(card).toContainText("GyanMatrix Tech");
+    await expect(card).toContainText("QA Engineer");
+    await expect(card).toContainText("Professional Company Project");
+    const responsibilities = card.getByRole("list", { name: "Digri.ai responsibilities" }).getByRole("listitem");
+    await expect(responsibilities).toHaveCount(10);
+    await expect(responsibilities.filter({ hasText: "Bug Identification and Reporting using Jira" })).toHaveCount(1);
+    await expect(responsibilities.filter({ hasText: "Playwright Automation Testing" })).toHaveCount(1);
+    // A company product: no external product, demo or source links, no screenshots.
+    await expect(card.locator("a[target=_blank]")).toHaveCount(0);
+    await expect(card.locator("img")).toHaveCount(0);
+    await expect(card.getByRole("img", { name: /Abstract illustration of a QA workflow/ })).toBeVisible();
+
+    await card.getByRole("link", { name: "View My QA Contributions" }).click();
+    await expect(page).toHaveURL(/\/projects\/digri-ai$/);
+    await expect(page).toHaveTitle(/Digri\.ai — QA contributions/);
+    await expect(page.getByRole("heading", { level: 1, name: "Digri.ai" })).toBeVisible();
+    await expect(page.getByText(/company project, not a personal project/)).toBeVisible();
+    const contributions = page.getByRole("heading", { level: 3 });
+    await expect(contributions).toHaveCount(10);
+    await expect(contributions.first()).toHaveText("Manual Testing");
+
+    await page.getByRole("link", { name: "← Back to projects" }).first().click();
+    await expect(page).toHaveURL(/\/#projects$/);
+    await expect(page.locator("article[aria-labelledby='proj-digri']")).toBeVisible();
+  });
+
+  test("unknown project pages show the 404 page", async ({ page }) => {
+    await page.goto("/projects/not-a-project");
+    await expect(page.getByRole("heading", { name: "This page doesn't exist" })).toBeVisible();
+  });
+
   test("downloads the resume as a PDF", async ({ page }) => {
     await page.goto("/#resume");
     const download = page.waitForEvent("download");

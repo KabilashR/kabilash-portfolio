@@ -1,8 +1,8 @@
 import { useFrame } from "@react-three/fiber";
-import { RoundedBox } from "@react-three/drei";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { createCodeScreen, E2E_SCRIPT, type CodeScreenScript } from "../codeTexture";
+import { RoundedBox } from "./geometry";
 
 /** The workstation pieces shared by the hero, the About workspace and the closing scene. */
 

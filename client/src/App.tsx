@@ -8,6 +8,7 @@ import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 // Route-level code splitting: each page (and its heavy dependencies) loads on demand.
 const HomePage = lazy(() => import("./pages/HomePage"));
 const ResumePage = lazy(() => import("./pages/ResumePage"));
+const ProjectDetailPage = lazy(() => import("./pages/ProjectDetailPage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
 function ScrollManager() {
@@ -61,6 +62,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<HomePage />} />
               <Route path="/resume" element={<ResumePage />} />
+              <Route path="/projects/:slug" element={<ProjectDetailPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </main>

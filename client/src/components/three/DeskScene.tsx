@@ -9,7 +9,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type Mutab
 import * as THREE from "three";
 import { getGlobalPointer, useGlobalPointerSubscription } from "../../lib/pointer";
 import { PORTRAIT_BLEED, PortraitModel, type PortraitPointer } from "./PortraitScene";
-import { getRoomEnvironment } from "./shared/env";
+import { configureRenderer, useRoomEnvironment } from "./shared/env";
 import { Desk, Keyboard, METAL, Monitor, Mouse } from "./shared/workstation";
 import { Region, RegionRoot, Warmup } from "./shared/regions";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
@@ -207,8 +207,10 @@ function GradeOverlay() {
 function SceneEnvironment() {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
-  const env = useMemo(() => getRoomEnvironment(gl), [gl]);
-  // Set during render (not in an effect) so it is in place before <Warmup> compiles.
+  // Suspends until the environment is prefiltered (shaders compiled in the background). Sits in the
+  // same Suspense boundary as <Warmup>, and is set during render (not in an effect), so it is in place
+  // before <Warmup> compiles.
+  const env = useRoomEnvironment(gl);
   if (scene.environment !== env) {
     scene.environment = env;
     scene.environmentIntensity = 0.55;
@@ -220,6 +222,19 @@ function SceneEnvironment() {
     [scene],
   );
   return null;
+}
+
+/**
+ * The degraded floor's material, compiled up front with everything else but never seen (far outside the
+ * view, near-zero size): switching the floor to it under load then needs no shader compile.
+ */
+function PrewarmFallbackFloor() {
+  return (
+    <mesh position={[0, -50, 0]} scale={1e-4}>
+      <planeGeometry args={[1, 1]} />
+      <meshStandardMaterial color="#08090b" roughness={0.45} metalness={0.5} />
+    </mesh>
+  );
 }
 
 /** The shadow map is rendered once (everything that casts is static), not every frame. */
@@ -247,6 +262,10 @@ export default function DeskScene({ active, reducedMotion, scrollProgress, lowPo
   // photo frame's edges visibly stair-step).
   const maxDpr = Math.min(1.5, window.devicePixelRatio || 1);
   const [dpr, setDpr] = useState<number>(maxDpr);
+  // Shadows are decided once at mount. Turning them off later (as the degrade path used to) changes the
+  // shader of every lit material and forced a synchronous recompile of the whole scene mid-scroll, the
+  // very moment the frame rate was already low. The shadow map is static, so keeping it costs little.
+  const shadowsOn = !lowPower;
   const [degraded, setDegraded] = useState(lowPower);
   const [compiled, setCompiled] = useState(false);
   const handleCompiled = useCallback(() => setCompiled(true), []);
@@ -256,19 +275,22 @@ export default function DeskScene({ active, reducedMotion, scrollProgress, lowPo
     <Canvas
       // Explicit PCF: three.js silently swaps deprecated PCFSoft (R3F's default) for PCF at the first
       // shadow pass, which changes every shader and forces a synchronous recompile of the whole scene.
-      shadows={degraded ? false : "percentage"}
+      shadows={shadowsOn ? "percentage" : false}
       dpr={dpr}
       resize={{ offsetSize: true, scroll: false }}
       frameloop={compiled && active ? (animate ? "always" : "demand") : "never"}
       camera={{ position: [0, 2.15, 7.4], fov: 34, near: 0.1, far: 60 }}
       gl={{ antialias: true, powerPreference: "high-performance", alpha: true }}
       onCreated={({ gl }) => {
+        configureRenderer(gl);
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = 1.25;
       }}
       aria-hidden="true"
     >
       <PerformanceMonitor
+        // Under sustained load: fewer pixels, and the plain floor instead of the reflection pass (its shader
+        // is pre-compiled, see PrewarmFallbackFloor). Nothing else changes, so nothing recompiles.
         onDecline={() => {
           setDpr(Math.min(maxDpr, lowPower ? 1.25 : 1));
           setDegraded(true);
@@ -285,7 +307,7 @@ export default function DeskScene({ active, reducedMotion, scrollProgress, lowPo
           penumbra={0.9}
           intensity={160}
           color="#fff4e2"
-          castShadow={!degraded}
+          castShadow={shadowsOn}
           shadow-mapSize={[2048, 2048]}
           shadow-bias={-0.0004}
         />
@@ -295,17 +317,6 @@ export default function DeskScene({ active, reducedMotion, scrollProgress, lowPo
         {/* Cool rim from behind separates the desk silhouette from the dark background. */}
         <directionalLight position={[-1.5, 3.5, -5]} intensity={1.6} color="#8fb4ff" />
 
-        {/* Studio reflections: one locally prefiltered environment shared with the portrait (no network HDRs).
-            Attached before the first compile, so pre-compiled shaders match what renders. */}
-        <SceneEnvironment />
-
-        <group position={[0, 0.82, 0]}>
-          <Desk />
-          <Monitor animate={animate} />
-          <Keyboard />
-          <Mouse />
-          <Mug />
-        </group>
         <FloatingObjects animate={animate} />
 
         {/* Reflective studio floor (one reduced-resolution reflection pass; plain gloss when degraded). */}
@@ -330,13 +341,28 @@ export default function DeskScene({ active, reducedMotion, scrollProgress, lowPo
           )}
         </mesh>
         {/* Contact shadows are baked once: the desk never moves. */}
-        <ContactShadows position={[0, 0.005, 0]} opacity={0.7} scale={9} blur={2.4} far={2.5} resolution={degraded ? 256 : 1024} frames={1} />
-        <StaticShadows enabled={!degraded} />
+        {/* Bakes again after warm-up: drei keeps its frame count per render, and this component re-renders
+            when warm-up completes. (Not remounted: unmounting would free the programs warm-up compiled.) */}
+        <ContactShadows position={[0, 0.005, 0]} opacity={0.7} scale={9} blur={2.4} far={2.5} resolution={lowPower ? 256 : 1024} frames={1} />
+        <StaticShadows enabled={shadowsOn} />
+        {!lowPower && <PrewarmFallbackFloor />}
 
         <CameraRig animate={animate} scrollProgress={scrollProgress} />
         <GradeOverlay />
 
+        {/* Everything that is prepared off the main thread (environment map, workstation geometry, the
+            portrait) suspends here, in the same boundary as <Warmup>, so warm-up compiles the full scene. */}
         <Suspense fallback={null}>
+          <group position={[0, 0.82, 0]}>
+            <Desk />
+            <Monitor animate={animate} />
+            <Keyboard />
+            <Mouse />
+            <Mug />
+          </group>
+          {/* Studio reflections: one locally prefiltered environment shared with the portrait (no network HDRs).
+              Attached before the first compile, so pre-compiled shaders match what renders. */}
+          <SceneEnvironment />
           {portrait && (
             <ErrorBoundary fallback={null} onError={onPortraitError}>
               <Region track={portrait.track} bleed={PORTRAIT_BLEED} order={10}>
@@ -351,7 +377,7 @@ export default function DeskScene({ active, reducedMotion, scrollProgress, lowPo
               </Region>
             </ErrorBoundary>
           )}
-          <Warmup onReady={handleCompiled} offscreenVariants={!degraded} />
+          <Warmup onReady={handleCompiled} offscreenVariants={shadowsOn} dryFrame />
         </Suspense>
       </RegionRoot>
       {compiled && <FirstFrame onReady={onReady} />}

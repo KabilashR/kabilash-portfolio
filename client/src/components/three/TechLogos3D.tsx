@@ -1,10 +1,10 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { RoundedBox } from "@react-three/drei";
-import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createContext, Suspense, use, useCallback, useContext, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import type { TechLogo } from "../skills/techLogos";
-import { getRoomEnvironment, releaseRoomEnvironment } from "./shared/env";
-import { buildLogoModel, LOGO_BEVEL } from "./shared/logoModels";
+import { configureRenderer, loadRoomEnvironment, releaseRoomEnvironment } from "./shared/env";
+import { RoundedBox } from "./shared/geometry";
+import { buildLogoModel, loadLogoModels, LOGO_BEVEL } from "./shared/logoModels";
 import { Region, RegionRoot, useRegion, Warmup } from "./shared/regions";
 
 /**
@@ -43,6 +43,8 @@ const BEVEL = LOGO_BEVEL;
 const TILE_BLEED = 0.06;
 
 const EnvContext = createContext<THREE.Texture | null>(null);
+/** Glow halo and contact-shadow sprites, one pair shared by every tile (tinted per tile by material colour). */
+const SpriteContext = createContext<{ halo: THREE.Texture; shadow: THREE.Texture } | null>(null);
 
 /** Soft radial sprite used for both the glow halo and the contact shadow. */
 function radialTexture(inner: string, outer: string) {
@@ -164,15 +166,7 @@ function LogoBadge({ tile, index, reducedMotion }: { tile: TechLogoTile; index: 
   const phase = useMemo(() => index * 0.83, [index]);
   const glow = useRef(0.25);
 
-  const haloTex = useMemo(() => radialTexture("rgba(255,255,255,0.9)", "rgba(255,255,255,0)"), []);
-  const shadowTex = useMemo(() => radialTexture("rgba(0,0,0,0.75)", "rgba(0,0,0,0)"), []);
-  useEffect(
-    () => () => {
-      haloTex.dispose();
-      shadowTex.dispose();
-    },
-    [haloTex, shadowTex],
-  );
+  const { halo: haloTex, shadow: shadowTex } = useContext(SpriteContext)!;
 
   useFrame((state, dt) => {
     const g = root.current;
@@ -264,11 +258,37 @@ function LogoBadge({ tile, index, reducedMotion }: { tile: TechLogoTile; index: 
 
 /* ------------------------------------------------------------------ stage */
 
-function SharedEnvironment({ children }: { children: React.ReactNode }) {
+/**
+ * Everything the tiles share. Suspends (inside the canvas' <Suspense>) until the environment map is
+ * prefiltered and every logo is extruded, both prepared off the main thread's critical path, so mounting
+ * the wall never blocks scrolling.
+ */
+function SharedResources({ logos, children }: { logos: TechLogo[]; children: React.ReactNode }) {
   const gl = useThree((s) => s.gl);
-  const env = useMemo(() => getRoomEnvironment(gl), [gl]);
-  useEffect(() => () => releaseRoomEnvironment(gl), [gl]);
-  return <EnvContext.Provider value={env}>{children}</EnvContext.Provider>;
+  const envReady = loadRoomEnvironment(gl);
+  const modelsReady = loadLogoModels(logos);
+  const env = use(envReady);
+  use(modelsReady);
+  const sprites = useMemo(
+    () => ({
+      halo: radialTexture("rgba(255,255,255,0.9)", "rgba(255,255,255,0)"),
+      shadow: radialTexture("rgba(0,0,0,0.75)", "rgba(0,0,0,0)"),
+    }),
+    [],
+  );
+  useEffect(
+    () => () => {
+      sprites.halo.dispose();
+      sprites.shadow.dispose();
+      releaseRoomEnvironment(gl);
+    },
+    [sprites, gl],
+  );
+  return (
+    <EnvContext.Provider value={env}>
+      <SpriteContext.Provider value={sprites}>{children}</SpriteContext.Provider>
+    </EnvContext.Provider>
+  );
 }
 
 /**
@@ -280,6 +300,7 @@ export default function TechLogos3D({ tiles, active, reducedMotion, onReady }: P
   const [compiled, setCompiled] = useState(false);
   const invalidateRef = useRef<() => void>(() => {});
   const handleCompiled = useCallback(() => setCompiled(true), []);
+  const logos = useMemo(() => tiles.map((t) => t.logo).filter((l) => Boolean(l.svg)), [tiles]);
 
   return (
     <Canvas
@@ -288,12 +309,13 @@ export default function TechLogos3D({ tiles, active, reducedMotion, onReady }: P
       frameloop={compiled && active ? (reducedMotion ? "demand" : "always") : "never"}
       dpr={[1, 1.75]}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
+      onCreated={({ gl }) => configureRenderer(gl)}
       aria-hidden="true"
     >
       <InvalidateBridge target={invalidateRef} />
       <RegionRoot renderMain={false}>
-        <SharedEnvironment>
-          <Suspense fallback={null}>
+        <Suspense fallback={null}>
+          <SharedResources logos={logos}>
             {tiles.map((tile, i) => (
               <Region key={tile.logo.name} track={tile.track} bleed={TILE_BLEED} order={i}>
                 <ambientLight intensity={0.35} />
@@ -302,9 +324,9 @@ export default function TechLogos3D({ tiles, active, reducedMotion, onReady }: P
                 <LogoBadge tile={tile} index={i} reducedMotion={reducedMotion} />
               </Region>
             ))}
-            <Warmup onReady={handleCompiled} />
-          </Suspense>
-        </SharedEnvironment>
+            <Warmup onReady={handleCompiled} dryFrame />
+          </SharedResources>
+        </Suspense>
       </RegionRoot>
       {compiled && <FirstFrame onReady={() => onReady?.(invalidateRef.current)} />}
     </Canvas>

@@ -33,6 +33,15 @@ export interface Project {
   demo: LinkValue;
   featured?: boolean;
   placeholder?: boolean;
+  /**
+   * Work done for an employer. Shown as a company project with the designation held, never as a
+   * personally owned product, and without internal screenshots, code, data or private URLs.
+   */
+  company?: { name: string; designation: string; category: string };
+  /** Contribution areas: titles on the card; titles and what each covers on the detail page. */
+  responsibilities?: Array<{ title: string; text: string }>;
+  /** In-site page describing the contribution (a route path, see App.tsx). */
+  detail?: { path: string; label: string };
 }
 export interface EducationItem {
   degree: string;
@@ -239,18 +248,29 @@ export const profile = {
       name: "Digri.ai",
       tagline: "AI-powered educational platform",
       description:
-        "Quality assurance for an AI-powered educational platform during my internship at GyanMatrix Technologies, covering web and mobile applications.",
-      role: "QA Engineer Intern",
-      highlights: [
-        "End-to-end, functional, regression and UI testing",
-        "Test case preparation and execution",
-        "Bug reporting, Jira tracking and retesting",
-        "API testing and Playwright automation with TypeScript",
+        "Worked as a QA Engineer on Digri.ai, an AI-powered educational platform, focusing on software quality assurance, functional testing, regression testing, and automation.",
+      role: "QA Engineer",
+      company: { name: "GyanMatrix Tech", designation: "QA Engineer", category: "Professional Company Project" },
+      highlights: [],
+      // What each area covers, described as the scope of the work (no metrics or outcomes are claimed).
+      responsibilities: [
+        { title: "Manual Testing", text: "Hands-on testing of features through the user interface, following real user flows." },
+        { title: "Functional Testing", text: "Verifying that each feature behaves as its requirements describe." },
+        { title: "Regression Testing", text: "Re-checking existing functionality after changes, so that fixes and new features do not break what already works." },
+        { title: "Test Case Creation and Execution", text: "Writing structured test cases with steps and expected results, then executing them and recording the outcome." },
+        { title: "Bug Identification and Reporting using Jira", text: "Finding defects and logging them in Jira with reproduction steps and expected versus actual behaviour." },
+        { title: "Bug Retesting and Validation", text: "Retesting reported issues once they are fixed, and validating the fix before they are closed." },
+        { title: "API Testing", text: "Checking API requests and responses: status codes, payloads and error handling." },
+        { title: "Playwright Automation Testing", text: "Automating repeatable browser test flows with Playwright." },
+        { title: "Cross-module Testing", text: "Testing how modules work together, following user journeys across module boundaries." },
+        { title: "Web Application Testing", text: "Testing the web application end to end, from interface behaviour to complete user flows." },
       ],
-      stack: ["Manual Testing", "API Testing", "Playwright", "TypeScript", "JIRA"],
-      screenshot: null, // TODO: add an approved screenshot
+      stack: ["Playwright", "TypeScript", "Jira"],
+      // A company product: no internal screenshots, source links or private URLs are shown.
+      screenshot: null,
       github: null,
-      demo: null, // TODO: add the public product URL if permitted
+      demo: null,
+      detail: { path: "/projects/digri-ai", label: "View My QA Contributions" },
     },
     {
       id: "examsphere",

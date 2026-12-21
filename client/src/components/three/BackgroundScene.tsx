@@ -1,7 +1,9 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { isBackgroundCovered, takeBackgroundSnap } from "../../lib/backgroundOcclusion";
 import { getGlobalPointer, useGlobalPointerSubscription } from "../../lib/pointer";
+import { configureRenderer } from "./shared/env";
 
 /**
  * The site-wide ambient 3D layer: a fixed, full-viewport canvas behind every page.
@@ -12,7 +14,8 @@ import { getGlobalPointer, useGlobalPointerSubscription } from "../../lib/pointe
  * faster than far ones) and leans with the pointer.
  *
  * Frame pacing: renders on demand — every frame while the page scrolls or the pointer moves, and at
- * ~30 fps while idle (glass cards blur what is behind them, so idle frames are kept rare).
+ * ~30 fps while idle (glass cards blur what is behind them, so idle frames are kept rare). Nothing is
+ * rendered while an opaque full-viewport stage (the pinned cinematic section) hides the layer.
  */
 
 export interface BackgroundSceneProps {
@@ -55,6 +58,7 @@ function FramePacer({ animate }: { animate: boolean }) {
       return;
     }
     let raf = 0;
+    let warm = 2; // always draw the first frames (shader warm-up, readiness), even while hidden
     let last = 0;
     let y = window.scrollY;
     let px = 0;
@@ -68,7 +72,9 @@ function FramePacer({ animate }: { animate: boolean }) {
       px = p.x;
       py = p.y;
       if (moved) settleUntil = t + 700; // keep full rate while the camera eases to rest
-      if (t < settleUntil || t - last >= 32) {
+      if (warm <= 0 && isBackgroundCovered()) return; // hidden behind the cinematic stage: draw nothing
+      if (warm > 0 || t < settleUntil || t - last >= 32) {
+        warm--;
         last = t;
         invalidate();
       }
@@ -315,7 +321,8 @@ function CameraRig({ animate }: { animate: boolean }) {
     const back = size.width < 768 ? 3 : 0;
     const tx = animate ? p.x * 0.6 : 0;
     const ty = -s * TRAVEL + (animate ? p.y * 0.35 : 0);
-    const k = animate ? 1 - Math.exp(-6 * Math.min(dt, 0.1)) : 1;
+    // Revealed after being hidden: jump to the current scroll position instead of sweeping there.
+    const k = animate && !takeBackgroundSnap() ? 1 - Math.exp(-6 * Math.min(dt, 0.1)) : 1;
     camera.position.x += (tx - camera.position.x) * k;
     camera.position.y += (ty - camera.position.y) * k;
     camera.position.z = 10 + back;
@@ -342,6 +349,7 @@ export default function BackgroundScene({ lowPower, reducedMotion, onReady }: Ba
       dpr={[1, lowPower ? 1 : 1.25]}
       camera={{ position: [0, 0, 10], fov: 50, near: 0.5, far: 40 }}
       gl={{ antialias: false, alpha: true, powerPreference: "default", stencil: false }}
+      onCreated={({ gl }) => configureRenderer(gl)}
       style={{ pointerEvents: "none" }}
       aria-hidden="true"
     >

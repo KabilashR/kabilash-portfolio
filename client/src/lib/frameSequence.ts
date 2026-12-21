@@ -1,16 +1,31 @@
 /**
  * Progressive loader + bounded decoder for a scroll-scrubbed image sequence (see scripts/build-media.mjs).
  *
- * - Download: coarse-to-fine order (every 32nd frame first, then 16th, 8th...), so the whole scroll range is
- *   covered within the first few requests; frames near the playhead jump the queue. Frames are kept as
- *   compressed blobs (~50 KB each), never as decoded pixels.
+ * - Download: frames arrive in a handful of "pack" files (consecutive WebP files, byte ranges listed in the
+ *   manifest), not one request per frame. Packs are in coarse-to-fine order (every 32nd frame first, then
+ *   16th, 8th...), so the first pack alone covers the whole scroll range and every further pack refines it.
+ *   A remote host pays one round trip per request; packing turns ~240 latency-bound requests into ~16
+ *   bandwidth-bound ones. Only the packs holding frames this device actually shows are fetched (phones
+ *   sampling every 2nd frame skip the odd-frame packs). Failed packs are retried with backoff.
+ * - Frames are kept as compressed blobs (zero-copy slices of the pack), never as decoded pixels.
  * - Decode: only a small window around the playhead is decoded, with createImageBitmap (off the main
  *   thread); bitmaps that fall outside the window are closed. Decoded memory stays at a few dozen MB
- *   however long the sequence is, and drawImage never triggers a synchronous decode.
+ *   however long the sequence is, each frame is decoded at most once while it stays in the window, and
+ *   drawImage never triggers a synchronous decode.
  * - `nearest()` never returns a missing frame: it falls back to the closest decoded one, so the canvas is
  *   never cleared or left blank (no flicker), whatever order the network and decoder deliver in.
- * - Duplicate frames share one file (manifest.frames maps frame -> unique file): one request, one decode.
+ * - Duplicate frames share one file (manifest.frames maps frame -> unique file): one download, one decode.
  */
+
+export interface SequencePack {
+  /** Path relative to the sequence base, e.g. "lg/p00-1a2b3c4d5e.bin". */
+  file: string;
+  bytes: number;
+  /** Unique frame indices stored in this pack, in byte order. */
+  frames: number[];
+  /** Byte offsets: frame k spans [offsets[k], offsets[k + 1]). */
+  offsets: number[];
+}
 
 export interface SequenceManifest {
   version: number;
@@ -21,12 +36,16 @@ export interface SequenceManifest {
   tiers: Record<string, { width: number; height: number }>;
   /** frames[i] = index of the unique file shown at frame i. */
   frames: number[];
+  packs: Record<string, SequencePack[]>;
 }
 
 export type Tier = "lg" | "sm";
 
 /** Decoded frames kept either side of the playhead. */
 const WINDOW = 6;
+/** Decodes in flight at once: the playhead's own frame is never queued behind far ones. */
+const MAX_DECODES = 2;
+const MAX_ATTEMPTS = 4;
 
 /** Indices 0..n-1 ordered coarse-to-fine (strides 32, 16, 8, 4, 2, 1), each index once. */
 export function coarseToFine(n: number): number[] {
@@ -57,10 +76,10 @@ export class FrameSequence {
   private readonly blobs = new Map<number, Blob>(); // unique index -> compressed frame
   private readonly bitmaps = new Map<number, ImageBitmap>(); // unique index -> decoded frame (window only)
   private readonly decoding = new Set<number>();
-  private readonly requested = new Set<number>();
   private readonly abort = new AbortController();
-  private readonly order: number[];
-  private cursor = 0;
+  /** Packs this device needs, in download order. */
+  private readonly packs: SequencePack[];
+  private nextPack = 0;
   private focus = 0;
   private active = 0;
   private running = false;
@@ -69,25 +88,23 @@ export class FrameSequence {
   constructor(
     private readonly manifest: SequenceManifest,
     private readonly base: string,
-    private readonly tier: Tier,
+    tier: Tier,
     step: number,
     /** Called when something new can be drawn (a frame near the playhead finished decoding). */
     private readonly onReady: () => void,
-    private readonly concurrency = 6,
+    /** Packs downloaded in parallel. */
+    private readonly concurrency = 2,
   ) {
     const frames: number[] = [];
     for (let i = 0; i < manifest.count; i += step) frames.push(i);
     if (frames[frames.length - 1] !== manifest.count - 1) frames.push(manifest.count - 1);
     this.frames = frames;
-    this.order = coarseToFine(frames.length);
+    const needed = new Set(frames.map((f) => manifest.frames[f]!));
+    this.packs = (manifest.packs[tier] ?? []).filter((p) => p.frames.some((u) => needed.has(u)));
   }
 
   get length() {
     return this.frames.length;
-  }
-
-  url(unique: number) {
-    return `${this.base}/${this.tier}/f${String(unique + 1).padStart(this.manifest.pad, "0")}.webp`;
   }
 
   start() {
@@ -96,7 +113,7 @@ export class FrameSequence {
     for (let i = 0; i < this.concurrency; i++) this.pump();
   }
 
-  /** Moves download and decode priority to the frames around `frame` (a logical index). */
+  /** Moves decode priority to the frames around `frame` (a logical index). */
   setFocus(frame: number) {
     const f = Math.max(0, Math.min(this.frames.length - 1, Math.round(frame)));
     if (f === this.focus && this.bitmaps.size) return;
@@ -133,22 +150,34 @@ export class FrameSequence {
     return this.bitmaps.get(this.uniqueOf(frame));
   }
 
-  /** Decodes the frames in the window around the focus; closes decoded frames outside it. */
+  /**
+   * Decodes the frames in the window around the focus (nearest first) and closes decoded frames outside
+   * it. While the window has nothing downloaded yet (early, coarse coverage), the closest downloaded
+   * frame is decoded instead, so the picture is always the best one available.
+   */
   private syncWindow() {
     if (this.disposed) return;
-    const want = new Set<number>();
-    for (let d = 0; d <= WINDOW; d++) {
-      for (const f of d ? [this.focus + d, this.focus - d] : [this.focus]) {
-        if (f >= 0 && f < this.frames.length) want.add(this.uniqueOf(f));
+    const want: number[] = [];
+    const wanted = new Set<number>();
+    const add = (f: number) => {
+      if (f < 0 || f >= this.frames.length) return;
+      const u = this.uniqueOf(f);
+      if (!wanted.has(u)) { wanted.add(u); want.push(u); }
+    };
+    for (let d = 0; d <= WINDOW; d++) { add(this.focus + d); if (d) add(this.focus - d); }
+    if (!want.some((u) => this.blobs.has(u))) {
+      // Nearest downloaded frame outside the window: the fallback the playhead shows meanwhile.
+      for (let d = WINDOW + 1; d < this.frames.length; d++) {
+        const hit = [this.focus - d, this.focus + d].find((f) => f >= 0 && f < this.frames.length && this.blobs.has(this.uniqueOf(f)));
+        if (hit !== undefined) { add(hit); break; }
       }
     }
     // Keep at least one bitmap (the last one shown stays valid until something nearer decodes).
     for (const [u, b] of this.bitmaps) {
-      if (!want.has(u) && this.bitmaps.size > 1) { b.close(); this.bitmaps.delete(u); }
+      if (!wanted.has(u) && this.bitmaps.size > 1) { b.close(); this.bitmaps.delete(u); }
     }
-    // Nearest first, at most two decodes in flight: the playhead's own frame is never queued behind far ones.
     for (const u of want) {
-      if (this.active >= 2) break;
+      if (this.active >= MAX_DECODES) break;
       this.decode(u);
     }
   }
@@ -172,47 +201,38 @@ export class FrameSequence {
     if (bmp) {
       this.bitmaps.set(unique, bmp);
       this.onReady();
+    } else {
+      this.blobs.delete(unique); // undecodable bytes: never retry them in a loop
     }
     this.syncWindow();
   }
 
-  /** Next logical frame to download: an unrequested neighbour of the playhead first, else the coarse-to-fine queue. */
-  private next(): number | null {
-    for (let d = 0; d <= WINDOW; d++) {
-      for (const f of [this.focus + d, this.focus - d]) {
-        if (f >= 0 && f < this.frames.length && !this.requested.has(this.uniqueOf(f))) return f;
-      }
-    }
-    while (this.cursor < this.order.length) {
-      const f = this.order[this.cursor++]!;
-      if (!this.requested.has(this.uniqueOf(f))) return f;
-    }
-    return null;
-  }
-
   private pump() {
     if (!this.running || this.disposed) return;
-    const frame = this.next();
-    if (frame === null) return;
-    const unique = this.uniqueOf(frame);
-    this.requested.add(unique);
-    // The first requests (opening frame, coarse coverage) matter most; the rest must not compete with the page.
-    const priority = this.requested.size <= 4 ? "high" : "low";
-    fetch(this.url(unique), { signal: this.abort.signal, priority } as RequestInit)
-      .then((r) => (r.ok ? r.blob() : null))
-      .then(
-        (blob) => {
-          if (this.disposed) return;
-          if (blob) {
-            this.blobs.set(unique, blob);
-            // Arrived inside the window (or nothing is decoded yet): decode it now.
-            if (!this.bitmaps.size || Math.abs(frame - this.focus) <= WINDOW) this.decode(unique);
-          }
-          this.pump();
-        },
-        () => {
-          if (!this.disposed) this.pump();
-        },
-      );
+    const pack = this.packs[this.nextPack];
+    if (!pack) return;
+    this.nextPack++;
+    void this.fetchPack(pack, 1);
+  }
+
+  private async fetchPack(pack: SequencePack, attempt: number) {
+    // The first pack (whole-range coverage) matters most; the rest must not compete with the page.
+    const priority = pack === this.packs[0] ? "high" : "low";
+    try {
+      const r = await fetch(`${this.base}/${pack.file}`, { signal: this.abort.signal, priority } as RequestInit);
+      if (!r.ok) throw new Error(String(r.status));
+      const blob = await r.blob();
+      if (blob.size !== pack.bytes) throw new Error("truncated pack");
+      if (this.disposed) return;
+      pack.frames.forEach((u, k) => this.blobs.set(u, blob.slice(pack.offsets[k], pack.offsets[k + 1], "image/webp")));
+      this.syncWindow();
+      this.pump();
+    } catch {
+      if (this.disposed) return;
+      // Transient failures (offline blip, 5xx, dropped connection) retry with backoff; after that the pack
+      // is skipped: the sequence still plays from the frames that did arrive.
+      if (attempt < MAX_ATTEMPTS) setTimeout(() => !this.disposed && void this.fetchPack(pack, attempt + 1), 400 * 2 ** attempt);
+      else this.pump();
+    }
   }
 }

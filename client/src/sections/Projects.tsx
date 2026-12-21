@@ -1,6 +1,8 @@
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "framer-motion";
 import type { PointerEvent } from "react";
 import { profile, type Project } from "../data/profile";
+import { CompanyFacts } from "../components/projects/CompanyFacts";
+import { QaPipelineVisual } from "../components/projects/QaPipelineVisual";
 import { ButtonLink, cx, Icon, PendingLink, Reveal, Section } from "../components/ui/primitives";
 
 function TiltCard({ children, className }: { children: React.ReactNode; className?: string }) {
@@ -32,7 +34,10 @@ function TiltCard({ children, className }: { children: React.ReactNode; classNam
   );
 }
 
-/** Screenshot slot: shows the real image when provided, otherwise a labelled placeholder. */
+/**
+ * Screenshot slot: shows the real image when provided; company projects get an abstract illustration
+ * (their internal screens are not shown); anything else a labelled placeholder.
+ */
 function Screenshot({ project }: { project: Project }) {
   if (project.screenshot) {
     const small = project.screenshot.replace("-1280.", "-640.");
@@ -48,6 +53,7 @@ function Screenshot({ project }: { project: Project }) {
       />
     );
   }
+  if (project.company) return <QaPipelineVisual />;
   return (
     <div className="relative grid aspect-[16/9] w-full place-items-center overflow-hidden rounded-2xl border border-dashed border-white/10 bg-[linear-gradient(135deg,rgba(255,255,255,0.03),rgba(255,255,255,0.0))]">
       <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.035)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.035)_1px,transparent_1px)] bg-[size:28px_28px]" />
@@ -77,11 +83,29 @@ function ProjectCard({ project, wide }: { project: Project; wide?: boolean }) {
           <div className="flex flex-wrap items-center gap-2">
             {project.featured && <span className="chip !border-electric/40 !text-electric-soft">Flagship</span>}
             {project.placeholder && <span className="chip !border-dashed">Editable placeholder</span>}
+            {project.company && (
+              <span className="chip !border-gold/40 !text-gold-soft">
+                <Icon name="shield" className="h-3.5 w-3.5" /> Company Project
+              </span>
+            )}
           </div>
           <h3 id={`proj-${project.id}`} className="mt-3 text-2xl font-semibold">{project.name}</h3>
           <p className="text-sm text-gold-soft">{project.tagline}</p>
+          {project.company && <CompanyFacts company={project.company} />}
           <p className="mt-3 leading-relaxed text-silver/80">{project.description}</p>
-          {project.role && <p className="mt-3 text-sm text-titanium">Role: {project.role}</p>}
+          {project.role && !project.company && <p className="mt-3 text-sm text-titanium">Role: {project.role}</p>}
+          {project.responsibilities && project.responsibilities.length > 0 && (
+            <div className="mt-4">
+              <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-titanium">Key responsibilities</p>
+              <ul className="mt-2 grid gap-x-5 gap-y-1.5 text-sm text-silver/80 sm:grid-cols-2" aria-label={`${project.name} responsibilities`}>
+                {project.responsibilities.map((r) => (
+                  <li key={r.title} className="flex gap-2">
+                    <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-gold" /> {r.title}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {project.highlights.length > 0 && (
             <ul className="mt-4 space-y-1.5 text-sm text-silver/80">
               {project.highlights.map((h) => (
@@ -94,29 +118,42 @@ function ProjectCard({ project, wide }: { project: Project; wide?: boolean }) {
           <div className="mt-5 flex flex-wrap gap-2">
             {project.stack.length > 0 ? project.stack.map((s) => <span key={s} className="chip">{s}</span>) : <span className="chip !border-dashed !text-titanium">Tech stack to be added</span>}
           </div>
-          <div className="mt-auto flex flex-wrap gap-3 pt-6">
-            {project.demo ? (
-              <ButtonLink
-                href={project.demo}
-                target="_blank"
-                rel="noopener noreferrer"
-                variant={project.featured ? "electric" : "ghost"}
-                className="!py-2.5"
-                aria-label={`View Project: ${project.name} (opens in a new tab)`}
-              >
-                View Project <Icon name="arrowUpRight" />
-              </ButtonLink>
-            ) : (
-              <PendingLink label="View Project" />
-            )}
-            {project.github ? (
-              <ButtonLink href={project.github} target="_blank" rel="noopener noreferrer" variant="ghost" className="!py-2.5">
-                <Icon name="github" /> GitHub
-              </ButtonLink>
-            ) : (
-              <PendingLink label="GitHub" />
-            )}
-          </div>
+          {project.company ? (
+            <div className="mt-auto pt-6">
+              {project.detail && (
+                <ButtonLink to={project.detail.path} variant="gold" className="!py-2.5">
+                  {project.detail.label} <Icon name="arrowRight" />
+                </ButtonLink>
+              )}
+              <p className="mt-3 text-xs text-titanium">
+                A {project.company.name} company project: internal screens, code and links are not shared.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-auto flex flex-wrap gap-3 pt-6">
+              {project.demo ? (
+                <ButtonLink
+                  href={project.demo}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  variant={project.featured ? "electric" : "ghost"}
+                  className="!py-2.5"
+                  aria-label={`View Project: ${project.name} (opens in a new tab)`}
+                >
+                  View Project <Icon name="arrowUpRight" />
+                </ButtonLink>
+              ) : (
+                <PendingLink label="View Project" />
+              )}
+              {project.github ? (
+                <ButtonLink href={project.github} target="_blank" rel="noopener noreferrer" variant="ghost" className="!py-2.5">
+                  <Icon name="github" /> GitHub
+                </ButtonLink>
+              ) : (
+                <PendingLink label="GitHub" />
+              )}
+            </div>
+          )}
         </div>
       </article>
     </TiltCard>
@@ -125,6 +162,10 @@ function ProjectCard({ project, wide }: { project: Project; wide?: boolean }) {
 
 export function Projects() {
   const [featured, ...rest] = profile.projects;
+  // Company projects get a wide card of their own (more to show: responsibilities, company facts);
+  // the order of the data is kept.
+  const wide = rest.filter((p) => p.company);
+  const grid = rest.filter((p) => !p.company);
   return (
     <Section
       id="projects"
@@ -135,8 +176,13 @@ export function Projects() {
       <Reveal>
         <ProjectCard project={featured!} wide />
       </Reveal>
+      {wide.map((p) => (
+        <Reveal key={p.id} className="mt-6">
+          <ProjectCard project={p} wide />
+        </Reveal>
+      ))}
       <div className="mt-6 grid gap-6 md:grid-cols-2">
-        {rest.map((p, i) => (
+        {grid.map((p, i) => (
           <Reveal key={p.id} delay={(i % 2) * 0.08}>
             <ProjectCard project={p} />
           </Reveal>

@@ -16,6 +16,14 @@ export interface AppDeps {
 }
 
 const REQUEST_ID = /^[A-Za-z0-9._-]{8,128}$/;
+const HASHED_PACK = /-[0-9a-f]{8,}\.bin$/;
+
+/** Cache policy for files under the media sequence directories. */
+export function mediaCacheControl(file: string): string {
+  if (file.endsWith(".json")) return "no-cache";
+  if (HASHED_PACK.test(file)) return "public, max-age=31536000, immutable";
+  return "public, max-age=604800, stale-while-revalidate=86400";
+}
 
 export function createApp({ limiters }: AppDeps) {
   const app = express();
@@ -86,18 +94,16 @@ export function createApp({ limiters }: AppDeps) {
     const root = path.resolve(env.STATIC_DIR);
     // Hashed build assets are immutable; HTML is always revalidated.
     app.use("/assets", express.static(path.join(root, "assets"), { immutable: true, maxAge: "1y", index: false }));
-    // Media sequences (hundreds of frames): cache for a week, serve stale while revalidating; the manifest
-    // that indexes them is always revalidated so regenerated frames are picked up together.
+    // Media sequences: frame packs carry a content hash in their name, so they are immutable (a new build
+    // writes new names); the manifest that indexes them is always revalidated so a new set is picked up
+    // as a whole. Posters (unhashed) are cached for a week and revalidated in the background.
     for (const dir of ["cinematic-frames", "telephone-animation"]) {
       app.use(
         `/${dir}`,
         express.static(path.join(root, dir), {
           index: false,
           setHeaders(res, file) {
-            res.setHeader(
-              "Cache-Control",
-              file.endsWith(".json") ? "no-cache" : "public, max-age=604800, stale-while-revalidate=86400",
-            );
+            res.setHeader("Cache-Control", mediaCacheControl(file));
           },
         }),
       );
