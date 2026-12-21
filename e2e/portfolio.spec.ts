@@ -200,7 +200,7 @@ test.describe("Portfolio", () => {
     const card = page.locator("article[aria-labelledby='proj-digri']");
     await card.scrollIntoViewIfNeeded();
     await expect(card.getByText("Company Project", { exact: true })).toBeVisible();
-    await expect(card).toContainText("GyanMatrix Tech");
+    await expect(card).toContainText("GyanMatrix Technologies Pvt. Ltd.");
     await expect(card).toContainText("QA Engineer");
     await expect(card).toContainText("Professional Company Project");
     const responsibilities = card.getByRole("list", { name: "Digri.ai responsibilities" }).getByRole("listitem");

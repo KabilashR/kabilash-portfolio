@@ -250,7 +250,7 @@ export const profile = {
       description:
         "Worked as a QA Engineer on Digri.ai, an AI-powered educational platform, focusing on software quality assurance, functional testing, regression testing, and automation.",
       role: "QA Engineer",
-      company: { name: "GyanMatrix Tech", designation: "QA Engineer", category: "Professional Company Project" },
+      company: { name: "GyanMatrix Technologies Pvt. Ltd.", designation: "QA Engineer", category: "Professional Company Project" },
       highlights: [],
       // What each area covers, described as the scope of the work (no metrics or outcomes are claimed).
       responsibilities: [
