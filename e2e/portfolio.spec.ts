@@ -202,14 +202,24 @@ test.describe("Portfolio", () => {
     await expect(card.getByText("Company Project", { exact: true })).toBeVisible();
     await expect(card).toContainText("GyanMatrix Technologies Pvt. Ltd.");
     await expect(card).toContainText("QA Engineer");
-    await expect(card).toContainText("Professional Company Project");
+    await expect(card).toContainText("Professional Experience | Live Project");
+    await expect(card).toContainText("Live / Production");
+    await expect(card).toContainText("LIVE PROJECT – Currently Available in Production");
+    await expect(card.getByRole("img", { name: "Digri.ai logo" })).toBeVisible();
+    expect(await card.getByRole("img", { name: "Digri.ai logo" }).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
     const responsibilities = card.getByRole("list", { name: "Digri.ai responsibilities" }).getByRole("listitem");
     await expect(responsibilities).toHaveCount(10);
     await expect(responsibilities.filter({ hasText: "Bug Identification and Reporting using Jira" })).toHaveCount(1);
     await expect(responsibilities.filter({ hasText: "Playwright Automation Testing" })).toHaveCount(1);
-    // A company product: no external product, demo or source links, no screenshots.
-    await expect(card.locator("a[target=_blank]")).toHaveCount(0);
-    await expect(card.locator("img")).toHaveCount(0);
+    // A company product: the only external links go to its public production site; no screenshots.
+    const visit = card.getByRole("link", { name: /Visit Live Project/ });
+    await expect(visit).toHaveAttribute("href", "https://digri.ai/");
+    await expect(visit).toHaveAttribute("target", "_blank");
+    await expect(visit).toHaveAttribute("rel", /noopener/);
+    for (const href of await card.locator("a[target=_blank]").evaluateAll((as) => as.map((a) => a.getAttribute("href")))) {
+      expect(href).toBe("https://digri.ai/");
+    }
+    await expect(card.locator("img")).toHaveCount(1); // the logo only
     await expect(card.getByRole("img", { name: /Abstract illustration of a QA workflow/ })).toBeVisible();
 
     await card.getByRole("link", { name: "View My QA Contributions" }).click();

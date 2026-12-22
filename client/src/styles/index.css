@@ -121,27 +121,22 @@
   100% { transform: translateX(100%); }
 }
 
-/* QA workflow illustration (components/projects/QaPipelineVisual.tsx). Compositor-friendly properties only. */
-@keyframes qa-dash {
-  to { stroke-dashoffset: -32; }
-}
-@keyframes qa-pulse {
-  from { stroke-dashoffset: 1000; }
-  to { stroke-dashoffset: 0; }
-}
+/* QA workflow illustration (components/projects/QaPipelineVisual.tsx). Transform and opacity only, on
+   HTML layers, so the animations run on the compositor without repainting the SVG or the glass behind it. */
 @keyframes qa-node {
-  0%, 100% { opacity: 0.25; }
+  0%, 100% { opacity: 0; }
   50% { opacity: 1; }
 }
 @keyframes qa-scan {
-  from { transform: translateX(-10px); opacity: 0; }
+  from { transform: translateX(-1%); opacity: 0; }
   10%, 90% { opacity: 1; }
-  to { transform: translateX(650px); opacity: 0; }
+  to { transform: translateX(100%); opacity: 0; }
 }
-.qa-dash { animation: qa-dash 1.6s linear infinite; }
-.qa-pulse { stroke-dashoffset: 1000; animation: qa-pulse 3.6s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
-.qa-node { opacity: 0.25; animation: qa-node 3.6s ease-in-out infinite; }
+.qa-node { opacity: 0; animation: qa-node 3.6s ease-in-out infinite; }
 .qa-scan { animation: qa-scan 6s linear infinite; }
+
+/* Decorative loops hold still while the page is being scrolled (lib/scrollActivity.ts), and resume after. */
+html[data-scrolling] :is(.qa-node, .qa-scan, .live-ping) { animation-play-state: paused; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

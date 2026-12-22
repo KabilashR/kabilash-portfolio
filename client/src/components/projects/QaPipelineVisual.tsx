@@ -4,8 +4,10 @@ import { cx } from "../ui/primitives";
 /**
  * Abstract illustration of a QA workflow, used for company projects instead of product screenshots
  * (internal screens are confidential). Pure SVG: no network requests, no decoding, crisp at any size.
- * Motion is CSS only (stroke-dashoffset and opacity, see .qa-* in styles/index.css), stops under
- * prefers-reduced-motion, and costs nothing while off screen.
+ * The SVG itself is static, so it is painted once. Motion lives on small HTML layers that animate only
+ * transform and opacity (.qa-* in styles/index.css): those run on the compositor, with no repaint of the
+ * illustration or of the blurred glass card behind it (animating inside the SVG measured 3-8 fps lower
+ * while scrolling past the card). It stops under prefers-reduced-motion.
  */
 const STAGES = ["Test cases", "Execute", "Jira report", "Retest", "Regression", "Playwright"] as const;
 
@@ -51,18 +53,16 @@ export function QaPipelineVisual({ className, caption = true }: { className?: st
         </defs>
 
         <rect width={W} height={H} fill={`url(#${grid})`} />
-        {/* Horizon and scan line */}
+        {/* Horizon */}
         <line x1="0" x2={W} y1="300" y2="300" stroke="rgba(201,169,107,0.18)" />
-        <rect className="qa-scan" x="0" y="0" width="2" height={H} fill="rgba(139,188,255,0.35)" />
 
-        {/* Track, moving dashes, and a travelling pulse */}
+        {/* Track and the flow line */}
         <path d={path} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="10" strokeLinecap="round" />
-        <path d={path} fill="none" stroke={`url(#${line})`} strokeOpacity="0.55" strokeWidth="1.5" strokeDasharray="6 10" className="qa-dash" />
-        <path d={path} fill="none" stroke={`url(#${line})`} strokeWidth="3" strokeLinecap="round" pathLength={1000} strokeDasharray="70 930" className="qa-pulse" />
+        <path d={path} fill="none" stroke={`url(#${line})`} strokeOpacity="0.7" strokeWidth="1.5" strokeDasharray="6 10" />
 
         {nodes.map((n, i) => (
           <g key={n.label} transform={`translate(${n.x} ${n.y})`}>
-            <circle r="30" fill={`url(#${glow})`} className="qa-node" style={{ animationDelay: `${i * 0.6}s` }} />
+            <circle r="30" fill={`url(#${glow})`} opacity="0.3" />
             <rect x="-11" y="-11" width="22" height="22" rx="4" transform="rotate(45)" fill="#0b0d11" stroke="rgba(226,204,156,0.75)" strokeWidth="1.5" />
             <circle r="3.5" fill="#e2cc9c" />
             <text
@@ -76,6 +76,19 @@ export function QaPipelineVisual({ className, caption = true }: { className?: st
           </g>
         ))}
       </svg>
+      {/* Composited motion: node glows pulsing along the flow, and a scan line sweeping across. */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+        {nodes.map((n, i) => (
+          <span
+            key={n.label}
+            className="qa-node absolute aspect-square w-[11%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(139,188,255,0.6),rgba(139,188,255,0)_70%)]"
+            style={{ left: `${(n.x / W) * 100}%`, top: `${(n.y / H) * 100}%`, animationDelay: `${i * 0.6}s` }}
+          />
+        ))}
+        <div className="qa-scan absolute inset-0">
+          <span className="absolute inset-y-0 left-0 w-[2px] bg-electric-soft/35" />
+        </div>
+      </div>
       {caption && (
         <>
           <span className="absolute left-4 top-3 font-mono text-[10px] uppercase tracking-[0.24em] text-gold/80">QA workflow</span>

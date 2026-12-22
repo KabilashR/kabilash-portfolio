@@ -2,6 +2,8 @@ import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } fro
 import type { PointerEvent } from "react";
 import { profile, type Project } from "../data/profile";
 import { CompanyFacts } from "../components/projects/CompanyFacts";
+import { LiveBadge } from "../components/projects/LiveBadge";
+import { ProjectLogo } from "../components/projects/ProjectLogo";
 import { QaPipelineVisual } from "../components/projects/QaPipelineVisual";
 import { ButtonLink, cx, Icon, PendingLink, Reveal, Section } from "../components/ui/primitives";
 
@@ -80,6 +82,7 @@ function ProjectCard({ project, wide }: { project: Project; wide?: boolean }) {
           <Screenshot project={project} />
         </div>
         <div className="flex flex-1 flex-col">
+          {project.logo && <ProjectLogo logo={project.logo} href={project.demo} name={project.name} className="mb-5 self-start" />}
           <div className="flex flex-wrap items-center gap-2">
             {project.featured && <span className="chip !border-electric/40 !text-electric-soft">Flagship</span>}
             {project.placeholder && <span className="chip !border-dashed">Editable placeholder</span>}
@@ -91,8 +94,22 @@ function ProjectCard({ project, wide }: { project: Project; wide?: boolean }) {
           </div>
           <h3 id={`proj-${project.id}`} className="mt-3 text-2xl font-semibold">{project.name}</h3>
           <p className="text-sm text-gold-soft">{project.tagline}</p>
+          {project.live && project.demo && (
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <LiveBadge />
+              <a
+                href={project.demo}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-mono text-xs text-electric-soft underline-offset-4 hover:text-platinum hover:underline"
+              >
+                {project.demo.replace(/^https?:\/\//, "").replace(/\/$/, "")} <Icon name="arrowUpRight" className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          )}
           {project.company && <CompanyFacts company={project.company} />}
           <p className="mt-3 leading-relaxed text-silver/80">{project.description}</p>
+          {project.contribution && <p className="mt-3 leading-relaxed text-silver/80">{project.contribution}</p>}
           {project.role && !project.company && <p className="mt-3 text-sm text-titanium">Role: {project.role}</p>}
           {project.responsibilities && project.responsibilities.length > 0 && (
             <div className="mt-4">
@@ -120,13 +137,27 @@ function ProjectCard({ project, wide }: { project: Project; wide?: boolean }) {
           </div>
           {project.company ? (
             <div className="mt-auto pt-6">
-              {project.detail && (
-                <ButtonLink to={project.detail.path} variant="gold" className="!py-2.5">
-                  {project.detail.label} <Icon name="arrowRight" />
-                </ButtonLink>
-              )}
+              <div className="flex flex-wrap gap-3">
+                {project.live && project.demo && (
+                  <ButtonLink
+                    href={project.demo}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    variant="primary"
+                    className="!py-2.5"
+                    aria-label={`Visit Live Project: ${project.name} (opens in a new tab)`}
+                  >
+                    Visit Live Project <Icon name="arrowUpRight" />
+                  </ButtonLink>
+                )}
+                {project.detail && (
+                  <ButtonLink to={project.detail.path} variant="gold" className="!py-2.5">
+                    {project.detail.label} <Icon name="arrowRight" />
+                  </ButtonLink>
+                )}
+              </div>
               <p className="mt-3 text-xs text-titanium">
-                A {project.company.name} company project: internal screens, code and links are not shared.
+                A {project.company.name} company project: internal screens and code are not shared.
               </p>
             </div>
           ) : (

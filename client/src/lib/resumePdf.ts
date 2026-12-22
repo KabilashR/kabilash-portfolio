@@ -37,6 +37,7 @@ export async function downloadResumePdf() {
   for (const proj of p.projects.filter((x) => !("placeholder" in x && x.placeholder))) {
     w.text(`${proj.name} — ${proj.tagline}`, { bold: true });
     w.text(proj.description);
+    if ("contribution" in proj && proj.contribution) w.text(proj.contribution);
     if (proj.stack.length) w.text(`Technologies: ${proj.stack.join(", ")}`, { size: 9.5, color: [90, 90, 90] });
     w.space(2);
   }

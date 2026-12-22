@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { CompanyFacts } from "../components/projects/CompanyFacts";
+import { LiveBadge } from "../components/projects/LiveBadge";
+import { ProjectLogo } from "../components/projects/ProjectLogo";
 import { QaPipelineVisual } from "../components/projects/QaPipelineVisual";
 import { ButtonLink, Icon, Reveal } from "../components/ui/primitives";
 import { profile, type Project } from "../data/profile";
@@ -50,6 +52,7 @@ export default function ProjectDetailPage() {
         <div className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-gold/10 blur-3xl" />
         <div className="relative grid gap-10 lg:grid-cols-[1fr_1.05fr] lg:items-center">
           <div>
+            {project.logo && <ProjectLogo logo={project.logo} href={project.demo} name={project.name} className="mb-6" />}
             <p className="eyebrow">Company project · QA contributions</p>
             <h1 id="project-title" className="text-metal mt-4 text-5xl font-semibold md:text-6xl">
               {project.name}
@@ -61,6 +64,21 @@ export default function ProjectDetailPage() {
               </span>
               <span className="chip !border-electric/40 !text-electric-soft">{company.designation}</span>
             </div>
+            {project.live && project.demo && (
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <LiveBadge />
+                <ButtonLink
+                  href={project.demo}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  variant="primary"
+                  className="!py-2.5"
+                  aria-label={`Visit Live Project: ${project.name} (opens in a new tab)`}
+                >
+                  Visit Live Project <Icon name="arrowUpRight" />
+                </ButtonLink>
+              </div>
+            )}
             <CompanyFacts company={company} className="mt-6" />
           </div>
           <QaPipelineVisual className="shadow-[0_40px_80px_-40px_rgba(61,139,255,0.45)]" />
@@ -73,6 +91,7 @@ export default function ProjectDetailPage() {
           <div className="glass rounded-[2rem] p-6 md:p-8">
             <h2 id="overview-title" className="text-2xl font-semibold">Overview</h2>
             <p className="mt-4 text-lg leading-relaxed text-silver/85">{project.description}</p>
+            {project.contribution && <p className="mt-4 leading-relaxed text-silver/80">{project.contribution}</p>}
           </div>
           <aside className="rounded-[2rem] border border-gold/20 bg-gold/[0.04] p-6 md:p-8" aria-label="About this page">
             <p className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.22em] text-gold">
@@ -83,8 +102,8 @@ export default function ProjectDetailPage() {
               contribution as a {company.designation}.
             </p>
             <p className="mt-3 text-sm leading-relaxed text-silver/80">
-              Out of respect for confidentiality it shows no internal screens, source code, data or private links. The
-              workflow illustration is abstract.
+              Out of respect for confidentiality it shows no internal screens, source code or data; the only link is the
+              public production site. The workflow illustration is abstract.
             </p>
           </aside>
         </section>

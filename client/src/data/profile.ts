@@ -37,7 +37,13 @@ export interface Project {
    * Work done for an employer. Shown as a company project with the designation held, never as a
    * personally owned product, and without internal screenshots, code, data or private URLs.
    */
-  company?: { name: string; designation: string; category: string };
+  company?: { name: string; designation: string; category: string; status?: string };
+  /** The contribution made to a company project, shown after its description. */
+  contribution?: string;
+  /** In production: shown with a LIVE badge, and `demo` is the public production URL. */
+  live?: boolean;
+  /** Official logo (path under /public, with its intrinsic size so it never shifts the layout). */
+  logo?: { src: string; alt: string; width: number; height: number };
   /** Contribution areas: titles on the card; titles and what each covers on the detail page. */
   responsibilities?: Array<{ title: string; text: string }>;
   /** In-site page describing the contribution (a route path, see App.tsx). */
@@ -248,9 +254,18 @@ export const profile = {
       name: "Digri.ai",
       tagline: "AI-powered educational platform",
       description:
-        "Worked as a QA Engineer on Digri.ai, an AI-powered educational platform, focusing on software quality assurance, functional testing, regression testing, and automation.",
+        "Digri.ai is an AI-powered educational platform designed to enhance digital learning, assessments, and student experiences.",
+      contribution:
+        "I am working as a QA Engineer on this project, contributing to quality assurance through manual testing, functional testing, regression testing, bug reporting, retesting, and Playwright automation.",
       role: "QA Engineer",
-      company: { name: "GyanMatrix Technologies Pvt. Ltd.", designation: "QA Engineer", category: "Professional Company Project" },
+      company: {
+        name: "GyanMatrix Technologies Pvt. Ltd.",
+        designation: "QA Engineer",
+        category: "Professional Experience | Live Project",
+        status: "Live / Production",
+      },
+      live: true,
+      logo: { src: "/projects/digri-ai-logo.svg", alt: "Digri.ai logo", width: 165, height: 53 },
       highlights: [],
       // What each area covers, described as the scope of the work (no metrics or outcomes are claimed).
       responsibilities: [
@@ -266,10 +281,10 @@ export const profile = {
         { title: "Web Application Testing", text: "Testing the web application end to end, from interface behaviour to complete user flows." },
       ],
       stack: ["Playwright", "TypeScript", "Jira"],
-      // A company product: no internal screenshots, source links or private URLs are shown.
+      // A company product: only its public production URL is linked; no internal screenshots or source.
       screenshot: null,
       github: null,
-      demo: null,
+      demo: "https://digri.ai/",
       detail: { path: "/projects/digri-ai", label: "View My QA Contributions" },
     },
     {

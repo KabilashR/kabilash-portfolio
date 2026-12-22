@@ -75,6 +75,7 @@ export function ResumeDocument({ standalone = false }: { standalone?: boolean })
                 {proj.name} <span className="font-normal text-titanium">— {proj.tagline}</span>
               </h4>
               <p>{proj.description}</p>
+              {"contribution" in proj && proj.contribution && <p>{proj.contribution}</p>}
               {proj.stack.length > 0 && <p className="text-[13px] text-titanium">Technologies: {proj.stack.join(", ")}</p>}
             </div>
           ))}

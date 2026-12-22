@@ -6,6 +6,9 @@ import "@fontsource-variable/space-grotesk";
 import "@fontsource/jetbrains-mono/400.css";
 import "./styles/index.css";
 import App from "./App";
+import { installScrollActivity } from "./lib/scrollActivity";
+
+installScrollActivity();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
