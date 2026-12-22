@@ -155,6 +155,8 @@ The web app can be served by a static CDN while the API runs elsewhere. Pages th
 
 Node.js 22 is selected by `.node-version`.
 
+**Or as a Cloudflare Worker** (the dashboard's "Create application → From Git repository" flow creates a Worker with static assets; `wrangler.jsonc` configures it, including the single-page-app fallback): build command `npm run build -w client`, deploy command `npx wrangler deploy`, and the two variables above set as **build** variables (Settings → Build → Variables and secrets). The Worker's name must match `name` in `wrangler.jsonc`.
+
 **API host** (Render): set `CORS_ORIGINS` to the site's origin(s), comma-separated, e.g. `https://<project>.pages.dev` (add a custom domain here too if you use one). The API keeps serving the full site at its own URL as well.
 
 ---

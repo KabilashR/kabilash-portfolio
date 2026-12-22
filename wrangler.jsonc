@@ -1,0 +1,16 @@
+// Cloudflare Workers deployment of the web app as static assets (Workers Builds).
+// Build command: npm run build -w client    Deploy command: npx wrangler deploy
+// The contact API stays on its own host: set VITE_API_BASE_URL as a *build* variable (see README).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Must match the Worker's name in the Cloudflare dashboard.
+  "name": "kabilash-portfolio",
+  "compatibility_date": "2026-06-01",
+  "assets": {
+    // The Vite build output, including the generated _headers (security + cache headers).
+    "directory": "./client/dist",
+    // Client-side routes (e.g. /projects/digri-ai) get index.html, as the Express server does.
+    "not_found_handling": "single-page-application"
+  },
+  "observability": { "enabled": true }
+}
