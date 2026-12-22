@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ContactRequest } from "@kr/shared";
 import { profile, RESUME_ANALYZER_URL } from "../data/profile";
-import { ApiError, api } from "../lib/api";
+import { API_IS_REMOTE, ApiError, api, wakeApi } from "../lib/api";
 import { downloadResumePdf } from "../lib/resumePdf";
 import { ResumeDocument } from "../components/resume/ResumeDocument";
 import { Button, ButtonLink, Icon, Reveal, Section } from "../components/ui/primitives";
@@ -99,6 +99,24 @@ export function AnalyzerTeaser() {
 type FieldErrors = Partial<Record<"name" | "email" | "subject" | "message", string>>;
 
 export function Contact() {
+  const formRef = useRef<HTMLFormElement>(null);
+  // When the API runs on a separate host that sleeps when idle, start it as the visitor approaches the
+  // form (about a screen away), so it is usually awake by the time they press Send.
+  useEffect(() => {
+    const form = formRef.current;
+    if (!API_IS_REMOTE || !form || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          void wakeApi();
+          io.disconnect();
+        }
+      },
+      { rootMargin: "100% 0px" },
+    );
+    io.observe(form);
+    return () => io.disconnect();
+  }, []);
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [message, setMessage] = useState<string>("");
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -179,7 +197,7 @@ export function Contact() {
         </Reveal>
 
         <Reveal delay={0.1}>
-          <form onSubmit={onSubmit} noValidate className="glass grid gap-4 rounded-[2rem] p-6 md:p-8" aria-describedby="contact-status">
+          <form ref={formRef} onFocus={() => void wakeApi()} onSubmit={onSubmit} noValidate className="glass grid gap-4 rounded-[2rem] p-6 md:p-8" aria-describedby="contact-status">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Name" error={errors.name}>
                 <input name="name" autoComplete="name" className={input} placeholder="Your name" aria-invalid={Boolean(errors.name)} />

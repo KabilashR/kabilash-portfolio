@@ -1,8 +1,9 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { cloudflarePagesHeaders } from "./scripts/cloudflarePages";
 
 // Raw source frames dropped into public/ (kept untouched as originals). Only their optimised copies in
 // public/cinematic-frames and public/telephone-animation (see scripts/build-media.mjs) are deployed.
@@ -22,8 +23,15 @@ function excludePublicSources(dirs: string[]): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), tailwindcss(), excludePublicSources(PUBLIC_SOURCE_DIRS)],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    react(),
+    tailwindcss(),
+    excludePublicSources(PUBLIC_SOURCE_DIRS),
+    // dist/_headers for static CDN hosting (Cloudflare Pages); unused when Express serves the site.
+    // Same VITE_API_BASE_URL the client is built with (client/.env* or the build environment).
+    cloudflarePagesHeaders(loadEnv(mode, __dirname, "VITE_").VITE_API_BASE_URL),
+  ],
   server: {
     port: 5173,
     proxy: { "/api": { target: "http://localhost:4000", changeOrigin: true } },
@@ -49,4 +57,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

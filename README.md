@@ -135,6 +135,28 @@ docker compose up --build --scale api=3
 
 For a single container, build the `Dockerfile` and set the environment variables. The image serves both the API and the web app on port 8080. Put it behind TLS: the CSP includes `upgrade-insecure-requests`.
 
+### Static site on a CDN, API on its own host (Cloudflare Pages + Render)
+
+The web app can be served by a static CDN while the API runs elsewhere. Pages then load from the edge with no cold start; only the contact form talks to the API.
+
+- **Headers.** Every client build writes `client/dist/_headers` (`client/scripts/cloudflarePages.ts`): the same security headers and media cache policy the server sends, with the API origin added to `connect-src`. A server test keeps the two identical. Express ignores the file.
+- **Routing.** Cloudflare Pages serves `index.html` for unknown paths when there is no top-level `404.html`, so client routes such as `/projects/digri-ai` work as direct links.
+- **API wake-up.** Free API hosts stop idle instances. When `VITE_API_BASE_URL` is set, the page calls `/api/health/live` as the visitor nears the contact form, and a submit waits for that call (up to 60 s) before sending.
+
+**Cloudflare Pages project** (connect the GitHub repository):
+
+| Setting | Value |
+|---|---|
+| Framework preset | None |
+| Build command | `npm run build -w client` |
+| Build output directory | `client/dist` |
+| Environment variable `VITE_API_BASE_URL` | The API's public URL, e.g. `https://<service>.onrender.com` |
+| Environment variable `MONGOMS_DISABLE_POSTINSTALL` | `1` (skips the test-only MongoDB download) |
+
+Node.js 22 is selected by `.node-version`.
+
+**API host** (Render): set `CORS_ORIGINS` to the site's origin(s), comma-separated, e.g. `https://<project>.pages.dev` (add a custom domain here too if you use one). The API keeps serving the full site at its own URL as well.
+
 ---
 
 ## Privacy & security
@@ -145,5 +167,5 @@ For a single container, build the `Dockerfile` and set the environment variables
 
 ## Testing
 
-- **API (Vitest):** 7 tests. Health probes, security headers, contact form with and without MongoDB (honeypot, validation), body-size limit, malformed JSON, and confirmation that the removed analyzer endpoints return 404.
+- **API (Vitest):** 16 tests, including the static-hosting header parity and cross-origin (CORS) checks. Health probes, security headers, contact form with and without MongoDB (honeypot, validation), body-size limit, malformed JSON, and confirmation that the removed analyzer endpoints return 404.
 - **E2E (Playwright):** 22 tests across desktop Chromium and Pixel 7. Navigation, sections, real profile facts, technology logo wall, the AI Resume Analyzer project link (exact URL, new tab), resume PDF download and contact validation.
