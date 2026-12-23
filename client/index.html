@@ -11,7 +11,8 @@
     <meta property="og:image" content="/profile/kabilash-960.jpg" />
     <meta property="og:type" content="profile" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preload" as="image" href="/profile/kabilash-960.webp" type="image/webp" />
+    <!-- The first screen is the cinematic: its opening frame (the LCP image) is fetched before any script runs. -->
+    <link rel="preload" as="image" href="/cinematic-frames/sm/f001.webp" imagesrcset="/cinematic-frames/sm/f001.webp 854w, /cinematic-frames/lg/f001.webp 1280w" imagesizes="100vw" fetchpriority="high" />
   </head>
   <body class="bg-ink text-silver antialiased">
     <div id="root"></div>

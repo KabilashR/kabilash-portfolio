@@ -21,19 +21,34 @@ export function Timeline() {
         { scaleY: 0 },
         { scaleY: 1, ease: "none", scrollTrigger: { trigger: root.current, start: "top 70%", end: "bottom 60%", scrub: 0.6 } },
       );
+      // Item reveals: one IntersectionObserver instead of a ScrollTrigger per item and dot. Each ScrollTrigger
+      // measures layout synchronously when created, and 20 of them re-laid out the whole page before its
+      // first paint. Same behaviour: plays when the item's top crosses 82% of the viewport, reverses when
+      // scrolled back above that line; the dot pops once.
+      const reveals = new Map<Element, { item: gsap.core.Tween; dot?: gsap.core.Tween }>();
       gsap.utils.toArray<HTMLElement>(".tl-item").forEach((el) => {
-        gsap.from(el, {
-          opacity: 0,
-          x: el.dataset.side === "left" ? -40 : 40,
-          duration: 0.9,
-          ease: "power3.out",
-          scrollTrigger: { trigger: el, start: "top 82%", toggleActions: "play none none reverse" },
-        });
-        const dot = el.querySelector(".tl-dot");
-        if (dot) {
-          gsap.from(dot, { scale: 0, duration: 0.6, ease: "back.out(2)", scrollTrigger: { trigger: el, start: "top 80%" } });
-        }
+        const item = gsap.from(el, { opacity: 0, x: el.dataset.side === "left" ? -40 : 40, duration: 0.9, ease: "power3.out", paused: true });
+        const dotEl = el.querySelector(".tl-dot");
+        const dot = dotEl ? gsap.from(dotEl, { scale: 0, duration: 0.6, ease: "back.out(2)", paused: true }) : undefined;
+        reveals.set(el, { item, dot });
       });
+      const io = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) {
+            const r = reveals.get(e.target);
+            if (!r) continue;
+            if (e.isIntersecting) {
+              r.item.play();
+              r.dot?.play();
+            } else if (e.rootBounds && e.boundingClientRect.top >= e.rootBounds.bottom) {
+              r.item.reverse(); // back below the start line (scrolled up): hide again, as before
+            }
+          }
+        },
+        { rootMargin: "0px 0px -18% 0px" },
+      );
+      reveals.forEach((_, el) => io.observe(el));
+      return () => io.disconnect();
     },
     { scope: root, dependencies: [reduce] },
   );

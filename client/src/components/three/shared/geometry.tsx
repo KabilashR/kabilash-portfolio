@@ -72,7 +72,11 @@ function loadRoundedBoxGeometry(args: BoxArgs, radius: number, smoothness: numbe
   const key = keyOf(args, radius, smoothness, steps, bevelSegments, creaseAngle);
   let p = building.get(key);
   if (!p) {
-    p = runWhenIdle(() => roundedBoxGeometry(args, radius, smoothness, steps, bevelSegments, creaseAngle));
+    const built = cache.get(key);
+    // Already built (synchronously, elsewhere): a promise React's use() reads as fulfilled, without suspending.
+    p = built
+      ? Object.assign(Promise.resolve(built), { status: "fulfilled" as const, value: built })
+      : runWhenIdle(() => roundedBoxGeometry(args, radius, smoothness, steps, bevelSegments, creaseAngle));
     building.set(key, p);
   }
   return p;
@@ -97,8 +101,8 @@ export function RoundedBox({
   bevelSegments?: number;
   creaseAngle?: number;
 }) {
-  const geometry =
-    cache.get(keyOf(args ?? [], radius, smoothness, steps, bevelSegments, creaseAngle)) ??
-    use(loadRoundedBoxGeometry(args ?? [], radius, smoothness, steps, bevelSegments, creaseAngle));
+  // use() on every render (never conditionally): React requires the same hook calls once a suspended
+  // render retries. The per-key promise is shared and settles once, so later renders read it synchronously.
+  const geometry = use(loadRoundedBoxGeometry(args ?? [], radius, smoothness, steps, bevelSegments, creaseAngle));
   return <mesh {...props} geometry={geometry} />;
 }

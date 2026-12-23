@@ -159,7 +159,7 @@ export function PortraitCard({ cardRef, captionRef, pointer, webgl, ready3D }: P
                   alt={profile.photo.alt}
                   width={960}
                   height={960}
-                  fetchPriority="high"
+                  // Below the cinematic (not the first screen): normal priority, so it never competes with the LCP poster.
                   decoding="async"
                   className="aspect-[4/5] w-full scale-[1.06] object-cover object-[50%_30%]"
                   draggable={false}

@@ -1,3 +1,4 @@
+import "../lib/zodConfig"; // first: configures zod before @kr/shared builds its schemas
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ContactRequest } from "@kr/shared";

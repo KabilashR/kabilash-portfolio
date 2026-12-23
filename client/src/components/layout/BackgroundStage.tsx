@@ -1,6 +1,7 @@
 import { useReducedMotion } from "framer-motion";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { detectGpu } from "../../lib/gpu";
+import { whenFirstScreenPainted } from "../../lib/firstScreen";
 import { afterIdle } from "../../lib/useStage";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
 
@@ -22,8 +23,17 @@ export function BackgroundStage() {
 
   useEffect(() => {
     if (!canUse3D) return;
-    // Wait for the first paint, then an idle slot while the page is not being scrolled.
-    return afterIdle(() => setMount3D(true), 1200);
+    // Wait for the first screen to paint (the cinematic covers this layer at first anyway), then an idle
+    // slot while the page is not being scrolled.
+    let cancel = () => {};
+    let live = true;
+    void whenFirstScreenPainted().then(() => {
+      if (live) cancel = afterIdle(() => setMount3D(true), 600);
+    });
+    return () => {
+      live = false;
+      cancel();
+    };
   }, [canUse3D]);
 
   const onReady = useCallback(() => setReady(true), []);

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { setBackgroundCovered } from "../lib/backgroundOcclusion";
 import { chooseQuality, FrameSequence, type SequenceManifest } from "../lib/frameSequence";
 import { detectGpu } from "../lib/gpu";
+import { markFirstScreenPainted } from "../lib/firstScreen";
 import { afterIdle } from "../lib/useStage";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -51,6 +52,7 @@ export function Cinematic() {
   const rail = useRef<HTMLDivElement>(null);
   const glowBlue = useRef<HTMLDivElement>(null);
   const glowGold = useRef<HTMLDivElement>(null);
+  const poster = useRef<HTMLImageElement>(null);
   const seq = useRef<FrameSequence | null>(null);
   const playhead = useRef({ frame: 0 });
   const repaint = useRef<() => void>(() => {});
@@ -61,17 +63,41 @@ export function Cinematic() {
   // and its 3D scene get the network and CPU first. Scrolling straight into the section starts it at once.
   useEffect(() => {
     const el = section.current;
-    if (!el || reduce) return;
+    if (!el || reduce) {
+      markFirstScreenPainted(); // static still: nothing to wait for
+      return;
+    }
     let scheduled = false;
+    let started = false;
     let cancelIdle = () => {};
-    const go = () => setNear(true);
+    let raf = 0;
+    const go = () => {
+      if (started) return;
+      started = true;
+      window.removeEventListener("scroll", go);
+      markFirstScreenPainted();
+      setNear(true);
+    };
+    // On screen at load: the poster (frame 1) is the page's first and largest paint. Fetch the packs only
+    // once it is on screen, so megabytes of frames never compete with it; a scroll starts them at once.
+    const afterPosterPaint = () => {
+      window.addEventListener("scroll", go, { passive: true, once: true });
+      const img = poster.current;
+      // decode() even when complete: with decoding="async" a loaded image can still miss the next paint.
+      const decoded = img ? img.decode().catch(() => undefined) : Promise.resolve();
+      void decoded.then(() => {
+        raf = requestAnimationFrame(() => (raf = requestAnimationFrame(go)));
+      });
+    };
     const schedule = () => {
       cancelIdle = afterIdle(go, 600);
     };
     const io = new IntersectionObserver(
       ([e]) => {
+        const onScreen = Boolean(e?.isIntersecting) && e!.boundingClientRect.top < window.innerHeight;
+        if (!onScreen) markFirstScreenPainted(); // e.g. a deep link further down: the poster is not the first screen
         if (!e?.isIntersecting) return;
-        if (e.boundingClientRect.top < window.innerHeight) return go(); // on screen now
+        if (onScreen) return afterPosterPaint();
         if (scheduled) return;
         scheduled = true;
         if (document.readyState === "complete") schedule();
@@ -83,7 +109,10 @@ export function Cinematic() {
     return () => {
       io.disconnect();
       cancelIdle();
+      cancelAnimationFrame(raf);
+      started = true; // a pending decode must not start the packs after unmount
       window.removeEventListener("load", schedule);
+      window.removeEventListener("scroll", go);
     };
   }, [reduce]);
 
@@ -211,6 +240,7 @@ export function Cinematic() {
         {/* Frame stage. Landscape: full-bleed. Portrait phones: a 5:4 window so the scene is not cropped to a sliver. */}
         <div className="absolute inset-0 [@media(max-aspect-ratio:1/1)]:inset-x-0 [@media(max-aspect-ratio:1/1)]:top-[34%] [@media(max-aspect-ratio:1/1)]:bottom-auto [@media(max-aspect-ratio:1/1)]:aspect-[5/4] [@media(max-aspect-ratio:1/1)]:[mask-image:linear-gradient(to_bottom,transparent,#000_14%,#000_86%,transparent)]">
           <img
+            ref={poster}
             src={reduce ? POSTER.still : POSTER.first}
             srcSet={reduce ? undefined : `${POSTER.first} 854w, ${POSTER.firstLg} 1280w`}
             sizes="100vw"

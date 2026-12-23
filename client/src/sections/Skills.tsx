@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { profile } from "../data/profile";
+import { whenFirstScreenPainted } from "../lib/firstScreen";
 import { afterIdle } from "../lib/useStage";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
 import { detectGpu } from "../lib/gpu";
@@ -60,13 +61,19 @@ export function Skills() {
   useEffect(() => {
     if (!use3D) return;
     const abort = new AbortController();
-    const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 300));
-    idle(() => {
+    let cancelIdle = () => {};
+    // Not before the first screen has painted: on a slow phone extrusion would otherwise compete with it.
+    void whenFirstScreenPainted().then(() => {
       if (abort.signal.aborted) return;
-      void loadTechLogos3D();
-      void import("../components/three/shared/logoModels").then((m) => m.prebuildLogoModels(TECH_LOGOS, abort.signal));
+      cancelIdle = afterIdle(() => {
+        void loadTechLogos3D();
+        void import("../components/three/shared/logoModels").then((m) => m.prebuildLogoModels(TECH_LOGOS, abort.signal));
+      }, 300);
     });
-    return () => abort.abort();
+    return () => {
+      abort.abort();
+      cancelIdle();
+    };
   }, [use3D]);
 
   useEffect(() => {
@@ -163,7 +170,7 @@ export function Skills() {
                               draggable={false}
                             />
                           ) : (
-                            <span className="absolute inset-[24%] grid place-items-center rounded-xl border border-electric/40 font-mono text-sm text-electric">
+                            <span aria-hidden="true" className="absolute inset-[24%] grid place-items-center rounded-xl border border-electric/40 font-mono text-sm text-electric">
                               SQL
                             </span>
                           ))}

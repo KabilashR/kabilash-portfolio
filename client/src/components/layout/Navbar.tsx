@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { navSections, profile, RESUME_ANALYZER_URL } from "../../data/profile";
+import { SECTIONS_MOUNTED_EVENT } from "../../lib/progressiveMount";
 import { cx, Icon } from "../ui/primitives";
 
 function useActiveSection(enabled: boolean) {
@@ -21,8 +22,10 @@ function useActiveSection(enabled: boolean) {
     });
     attach();
     const t = setTimeout(attach, 1200); // sections rendered after lazy chunks resolve
+    window.addEventListener(SECTIONS_MOUNTED_EVENT, attach); // and after progressive mounting completes
     return () => {
       clearTimeout(t);
+      window.removeEventListener(SECTIONS_MOUNTED_EVENT, attach);
       observer.disconnect();
     };
   }, [enabled]);
@@ -60,7 +63,7 @@ export function Navbar() {
         )}
       >
         <Link to="/" className="group flex items-center gap-3 pl-1" aria-label={`${profile.name}, home`}>
-          <span className="grid h-9 w-9 place-items-center rounded-full border border-gold/40 font-display text-sm font-semibold text-gold-soft transition-colors group-hover:border-gold">
+          <span aria-hidden="true" className="grid h-9 w-9 place-items-center rounded-full border border-gold/40 font-display text-sm font-semibold text-gold-soft transition-colors group-hover:border-gold">
             {profile.initials}
           </span>
           <span className="hidden whitespace-nowrap font-display text-sm font-medium tracking-wide text-platinum sm:block lg:hidden xl:block">{profile.name}</span>
